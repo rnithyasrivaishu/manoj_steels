@@ -1,0 +1,72 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-background text-industrial-gray font-sans selection:bg-primary selection:text-white;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-display font-bold tracking-tight text-slate-950;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply px-6 py-3 bg-industrial-accent text-white font-bold rounded-lg hover:bg-industrial-accentDark transition-all duration-300 active:scale-95 disabled:opacity-50 disabled:pointer-events-none shadow-lg shadow-industrial-accent/20;
+  }
+
+  .btn-outline {
+    @apply px-6 py-3 border-2 border-industrial-accent text-industrial-accent font-bold rounded-lg hover:bg-industrial-accent hover:text-white transition-all duration-300 active:scale-95;
+  }
+
+  .card-glass {
+    @apply bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-industrial-accent transition-all duration-500 shadow-none;
+  }
+
+  .input-field {
+    @apply w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 focus:border-industrial-accent focus:bg-white outline-none transition-all duration-300 text-slate-950;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-slate-50;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-slate-300 rounded-full hover:bg-industrial-accent transition-colors;
+}
+
+/* Page Transitions */
+.page-enter {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.page-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 300ms, transform 300ms;
+}
+
+.page-exit {
+  opacity: 1;
+}
+
+.page-exit-active {
+  opacity: 0;
+  transition: opacity 300ms;
+}
