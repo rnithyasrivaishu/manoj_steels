@@ -1,57 +1,66 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
+import hero1 from '../../assets/hero1.png';
+
+
 
 const Hero = () => {
   return (
-    <section id="home" className="relative min-h-screen flex items-center pt-20 overflow-hidden bg-background">
-      {/* Background Decorative Element */}
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-industrial-accent/5 rounded-full blur-[120px] -z-10" />
-      <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-secondary/5 rounded-full blur-[100px] -z-10" />
+    <section id="home" className="relative min-h-screen flex flex-col bg-white overflow-hidden">
+      {/* Top Part with Single Static Image */}
+      <div className="relative h-[65vh] md:h-[75vh] w-full overflow-hidden flex items-center justify-center pt-32 bg-slate-900">
 
-      <div className="container mx-auto px-4 md:px-6 relative z-20">
-        <div className="max-w-4xl mx-auto text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 1 }}
-          >
-            <div className="flex justify-center mb-8">
-              <span className="px-5 py-2 text-[10px] font-black tracking-[0.4em] text-industrial-accent uppercase bg-industrial-accent/10 border border-industrial-accent/30 rounded-full backdrop-blur-sm">
+        <div className="absolute inset-0 z-0">
+          <div className="absolute inset-0 bg-black/25 z-10" /> {/* Dark Overlay */}
+          <img 
+            src={hero1} 
+            alt="Premium Steel Solutions" 
+            className="w-full h-full object-cover"
+          />
+
+        </div>
+
+
+        <div className="container mx-auto px-4 md:px-6 relative z-20 text-center">
+          <div>
+            <div className="flex justify-center mb-6">
+              <span className="px-6 py-2 text-[10px] font-black tracking-[0.4em] text-white uppercase bg-white/10 border border-white/20 rounded-full backdrop-blur-md">
                 Industry Excellence Redefined
               </span>
             </div>
             
-            <h1 className="text-5xl md:text-7xl lg:text-8xl font-display font-extrabold text-industrial-gray leading-[0.85] mb-16 tracking-tighter uppercase">
+            <h1 className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-display font-extrabold text-white leading-[0.9] mb-6 tracking-tighter uppercase drop-shadow-2xl">
               Build your <br />
-              <span className="text-industrial-accent">dream home with us</span>
+              <span className="text-white">dream home with us</span>
             </h1>
-            
-            <p className="text-gray-500 text-lg md:text-2xl mb-12 max-w-3xl mx-auto leading-relaxed font-light">
-              Providing premium industrial-grade steel and structural solutions for the most ambitious architectural projects worldwide.
-            </p>
+          </div>
+        </div>
+      </div>
 
-          </motion.div>
+      {/* Bottom Part with White Background */}
+      <div className="flex-1 container mx-auto px-4 md:px-6 relative z-20 pt-8 pb-20 flex flex-col items-center justify-start text-center">
+        <div className="max-w-4xl">
+          <p className="text-blue-600 text-lg md:text-2xl mb-4 max-w-3xl mx-auto leading-relaxed font-light">
+            Providing premium industrial-grade steel and structural solutions for the most ambitious architectural projects worldwide.
+          </p>
         </div>
       </div>
 
       {/* Simple Scroll Indicator */}
-      <motion.div 
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1.5, duration: 1 }}
-        className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-3 z-20 cursor-pointer"
+      <div 
+        className="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-3 z-20 cursor-pointer"
         onClick={() => document.getElementById('categories')?.scrollIntoView({ behavior: 'smooth' })}
       >
-        <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.5em] rotate-0">Scroll</span>
+        <span className="text-[10px] font-black text-industrial-accent uppercase tracking-[0.5em]">Scroll</span>
         <motion.div
           animate={{ y: [0, 8, 0] }}
           transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
           className="text-industrial-accent"
         >
-          <ChevronDown size={20} strokeWidth={3} />
+          <ChevronDown size={24} strokeWidth={3} />
         </motion.div>
-      </motion.div>
+      </div>
     </section>
   );
 };

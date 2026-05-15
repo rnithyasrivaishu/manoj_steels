@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ShoppingCart, Heart, ShieldCheck, Truck, RefreshCw, Star, Plus, Minus, Share2 } from 'lucide-react';
+import { ShoppingCart, Heart, ShieldCheck, Truck, RefreshCw, Star, Plus, Minus, Share2, ChevronLeft } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { addToCart } from '../store/cartSlice';
 import { PRODUCTS } from '../utils/mockData';
@@ -17,6 +17,7 @@ const ProductDetail = () => {
   const [activeImage, setActiveImage] = useState(0);
 
   useEffect(() => {
+    window.scrollTo(0, 0);
     const found = PRODUCTS.find(p => p.id === productId);
     setProduct(found);
     if (found) setActiveImage(0);
@@ -24,19 +25,7 @@ const ProductDetail = () => {
 
   const handleBackToCategories = (e) => {
     e.preventDefault();
-    navigate('/');
-    setTimeout(() => {
-      const element = document.getElementById('categories');
-      if (element) {
-        const offset = 60;
-        const elementPosition = element.getBoundingClientRect().top + window.pageYOffset;
-        const offsetPosition = elementPosition - offset;
-        window.scrollTo({
-          top: offsetPosition,
-          behavior: 'smooth'
-        });
-      }
-    }, 300);
+    navigate('/categories');
   };
 
   const handleBackToHome = (e) => {
@@ -50,24 +39,31 @@ const ProductDetail = () => {
   const images = [product.image, ...Array(3).fill(product.image)]; // Mock gallery
 
   return (
-    <div className="bg-background min-h-screen pt-28 pb-20">
-      <div className="container mx-auto px-4 md:px-6">
-        {/* Breadcrumbs */}
-        <nav className="flex items-center gap-2 text-xs text-gray-400 mb-8">
-          <button onClick={handleBackToHome} className="hover:text-industrial-accent transition-colors">Home</button>
-          <span className="text-gray-300">/</span>
-          <button onClick={handleBackToCategories} className="hover:text-industrial-accent transition-colors">Categories</button>
-          <span className="text-gray-300">/</span>
-          <span className="text-gray-600 font-medium">{product.name}</span>
-        </nav>
+    <div className="bg-background min-h-screen pt-20 pb-10 relative overflow-hidden">
+      {/* Professional Background Accent */}
+      <div className="absolute top-0 right-0 w-1/3 h-full bg-slate-50 -skew-x-6 transform origin-top translate-x-10 z-0 pointer-events-none" />
 
+      <div className="container mx-auto px-4 md:px-6 relative z-10">
+        {/* Back Button */}
+        <button 
+          onClick={handleBackToCategories}
+          className="flex items-center gap-3 text-industrial-accent hover:text-industrial-accentDark transition-colors mb-6 group"
+        >
+          <div className="w-8 h-8 rounded-lg bg-white border-2 border-industrial-accent/20 flex items-center justify-center group-hover:bg-industrial-accent group-hover:text-white transition-all shadow-sm">
+            <ChevronLeft size={16} strokeWidth={4} />
+          </div>
+          <span className="text-[11px] font-black uppercase tracking-[0.3em]">BACK</span>
+        </button>
+
+
+        
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 mb-24">
           {/* Gallery */}
           <div className="space-y-6">
             <motion.div 
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="aspect-square rounded-3xl overflow-hidden bg-gray-50 border border-gray-100"
+              className="aspect-square rounded-3xl overflow-hidden bg-gray-50 border-2 border-gray-200"
             >
               <img src={images[activeImage]} alt={product.name} className="w-full h-full object-cover" />
             </motion.div>
@@ -76,7 +72,7 @@ const ProductDetail = () => {
                 <button 
                   key={i}
                   onClick={() => setActiveImage(i)}
-                  className={`aspect-square rounded-xl overflow-hidden border-2 transition-all ${activeImage === i ? 'border-industrial-accent' : 'border-transparent opacity-50 hover:opacity-100'}`}
+                  className={`aspect-square rounded-xl overflow-hidden border-2 transition-all ${activeImage === i ? 'border-industrial-accent' : 'border-gray-200 opacity-70 hover:opacity-100'}`}
                 >
                   <img src={img} alt="" className="w-full h-full object-cover" />
                 </button>

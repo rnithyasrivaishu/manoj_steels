@@ -6,21 +6,12 @@ import logo from '../../assets/logo.jpeg';
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 50);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
   const navLinks = [
     { name: 'Home', path: '/', type: 'hybrid', hash: '#home' },
-    { name: 'Categories', path: '/', type: 'hybrid', hash: '#categories', altPath: '/category', altHash: '#product-hero' },
+    { name: 'Categories', path: '/categories' },
     { name: 'Invoice', path: '/invoice' },
   ];
 
@@ -63,13 +54,14 @@ const Navbar = () => {
   };
 
   return (
-    <nav className={`fixed w-full z-50 transition-all duration-500 bg-industrial-accent py-3 border-b border-industrial-accentDark shadow-lg`}>
+    <nav className={`fixed w-full z-50 transition-all duration-500 bg-white py-3 border-b border-slate-100 shadow-sm`}>
       <div className="container mx-auto px-4 md:px-6 flex justify-between items-center">
         {/* Logo */}
         <Link to="/" className="flex items-center group cursor-pointer">
           <img 
             src={logo} 
             alt="Manoj Steels Logo" 
+            title="MANOJ STEELS"
             className="h-10 w-auto object-contain transition-transform duration-500 group-hover:scale-110" 
           />
         </Link>
@@ -80,7 +72,7 @@ const Navbar = () => {
             <button 
               key={link.name} 
               onClick={() => handleNavClick(link)}
-              className="text-[11px] font-black uppercase tracking-[0.2em] transition-all hover:text-white/70 text-white"
+              className="text-[11px] font-black uppercase tracking-[0.2em] transition-all hover:text-industrial-accent/70 text-industrial-accent"
             >
               {link.name}
             </button>
@@ -89,34 +81,46 @@ const Navbar = () => {
 
 
         <button 
-          className="lg:hidden text-white"
+          className="lg:hidden text-industrial-accent"
           onClick={() => setIsOpen(!isOpen)}
         >
           {isOpen ? <X size={28} /> : <Menu size={28} />}
         </button>
       </div>
 
-      {/* Mobile Menu */}
+      {/* Mobile Menu Dropdown */}
       <AnimatePresence>
         {isOpen && (
-          <motion.div 
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="lg:hidden bg-industrial-accent border-b border-industrial-accentDark overflow-hidden shadow-xl"
-          >
-            <div className="flex flex-col p-8 gap-8">
-              {navLinks.map((link) => (
-                <button 
-                  key={link.name} 
-                  onClick={() => handleNavClick(link)}
-                  className="text-left text-2xl font-display font-black text-white hover:text-white/70 transition-colors uppercase tracking-tight"
-                >
-                  {link.name}
-                </button>
-              ))}
-            </div>
-          </motion.div>
+          <>
+            {/* Transparent Backdrop to close on click outside */}
+            <div 
+              className="fixed inset-0 z-[60] lg:hidden" 
+              onClick={() => setIsOpen(false)}
+            />
+            
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: -20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: -20 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="absolute top-full right-4 mt-2 w-64 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-2xl z-[70] lg:hidden overflow-hidden"
+            >
+              <div className="flex flex-col p-2">
+                {navLinks.map((link, idx) => (
+                  <button 
+                    key={link.name} 
+                    onClick={() => handleNavClick(link)}
+                    className="w-full text-left px-6 py-4 text-sm font-black text-industrial-accent/90 hover:bg-industrial-accent/5 transition-all uppercase tracking-widest border-b border-slate-100 last:border-b-0 flex items-center justify-between group"
+                  >
+                    <span>{link.name}</span>
+                    <div className="w-1.5 h-1.5 rounded-full bg-industrial-accent scale-0 group-hover:scale-100 transition-transform" />
+                  </button>
+                ))}
+                
+              </div>
+            </motion.div>
+
+          </>
         )}
       </AnimatePresence>
     </nav>

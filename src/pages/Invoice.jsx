@@ -58,19 +58,7 @@ const Invoice = () => {
 
   const handleBackToCategories = (e) => {
     e.preventDefault();
-    navigate('/');
-    setTimeout(() => {
-      const element = document.getElementById('categories');
-      if (element) {
-        const offset = 60;
-        const elementPosition = element.getBoundingClientRect().top + window.pageYOffset;
-        const offsetPosition = elementPosition - offset;
-        window.scrollTo({
-          top: offsetPosition,
-          behavior: 'smooth'
-        });
-      }
-    }, 300);
+    navigate('/categories');
   };
 
   const handleBackToHome = (e) => {
@@ -80,20 +68,26 @@ const Invoice = () => {
   };
 
   return (
-    <div className="bg-background min-h-screen pt-28 pb-10">
-      <div className="container mx-auto px-4 md:px-6">
-        {/* Breadcrumbs */}
-        <nav id="billing-center" className="flex items-center gap-2 text-xs text-gray-400 mb-6 print:hidden scroll-mt-24">
-          <button onClick={handleBackToHome} className="hover:text-industrial-accent transition-colors">Home</button>
-          <span className="text-gray-300">/</span>
-          <button onClick={handleBackToCategories} className="hover:text-industrial-accent transition-colors">Categories</button>
-          <span className="text-gray-300">/</span>
-          <span className="text-gray-600 font-medium">Invoice</span>
-        </nav>
+    <div className="bg-background min-h-screen pt-20 pb-10 relative overflow-hidden">
+
+      {/* Professional Background Accent */}
+      <div className="absolute top-0 right-0 w-1/3 h-full bg-slate-50 -skew-x-6 transform origin-top translate-x-10 z-0 pointer-events-none" />
+      
+      <div className="container mx-auto px-4 md:px-6 relative z-10">
+        {/* Back Button */}
+        <button 
+          onClick={handleBackToHome}
+          className="flex items-center gap-3 text-industrial-accent hover:text-industrial-accentDark transition-colors mb-6 group print:hidden"
+        >
+          <div className="w-8 h-8 rounded-lg bg-white border-2 border-industrial-accent/20 flex items-center justify-center group-hover:bg-industrial-accent group-hover:text-white transition-all shadow-sm">
+            <ChevronLeft size={16} strokeWidth={4} />
+          </div>
+          <span className="text-[11px] font-black uppercase tracking-[0.3em]">BACK</span>
+        </button>
 
         {/* Professional Header - Side by Side Layout */}
-        <div className="flex flex-col md:flex-row gap-8 items-start mb-16 print:hidden">
-          <div className="w-full md:w-48 h-48 shrink-0 rounded-2xl overflow-hidden border border-industrial-accent/10 shadow-2xl">
+        <div className="flex flex-row gap-4 md:gap-8 items-start mb-10 md:mb-16 print:hidden">
+          <div className="w-24 h-24 md:w-48 md:h-48 shrink-0 rounded-2xl overflow-hidden border border-industrial-accent/10 shadow-2xl">
             <img 
               src={invoiceProfileImg} 
               alt="Invoice Profile" 
@@ -101,28 +95,24 @@ const Invoice = () => {
             />
           </div>
           
-          <div className="flex-1 pt-2">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
-              <h1 className="text-4xl font-display font-black text-industrial-gray mb-4 tracking-tight uppercase leading-none">
+          <div className="flex-1 pt-0 md:pt-2">
+            <div>
+              <h1 className="text-xl md:text-4xl font-display font-black text-industrial-gray mb-2 md:mb-4 tracking-tight uppercase leading-none">
                 BILLING <span className="text-industrial-accent">CENTER</span>
               </h1>
-              <p className="text-gray-600 text-lg leading-relaxed mb-6 max-w-3xl">
+              <p className="text-gray-600 text-[10px] md:text-lg leading-relaxed mb-3 md:mb-6 max-w-3xl">
                 Manage your industrial accounts, download professional PDF invoices, and track payment histories with our secure billing infrastructure.
               </p>
               
-              <div className="flex items-center gap-4 text-[9px] font-black uppercase tracking-widest text-gray-400">
-                <span className="flex items-center gap-2 px-3 py-1 bg-green-500/10 text-green-600 rounded-full border border-green-500/10">
-                  Secure Server 256-bit
+              <div className="flex flex-wrap items-center gap-2 md:gap-4 text-[7px] md:text-[9px] font-black uppercase tracking-widest text-gray-400">
+                <span className="flex items-center gap-1 md:gap-2 px-2 md:px-3 py-0.5 md:py-1 bg-green-500/10 text-green-600 rounded-full border border-green-500/10">
+                  Secure Server
                 </span>
-                <span className="flex items-center gap-2 px-3 py-1 bg-industrial-accent/10 text-industrial-accent rounded-full border border-industrial-accent/10">
+                <span className="flex items-center gap-1 md:gap-2 px-2 md:px-3 py-0.5 md:py-1 bg-industrial-accent/10 text-industrial-accent rounded-full border border-industrial-accent/10">
                   Verified Ledger
                 </span>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
 
@@ -138,16 +128,15 @@ const Invoice = () => {
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
             </div>
 
-            <div className="max-h-[550px] overflow-y-auto pr-2 custom-scrollbar space-y-3">
+            <div className="max-h-[400px] lg:max-h-[600px] overflow-y-auto pr-2 space-y-3">
+
               {mockInvoices.map((inv, i) => (
-                <motion.div
+                <div
                   key={inv.id}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05 }}
                   onClick={() => setActiveInvoice(inv)}
                   className={`p-5 rounded-2xl border cursor-pointer transition-all duration-500 relative overflow-hidden group shadow-xl ${activeInvoice?.id === inv.id ? 'bg-industrial-accent border-industrial-accent text-white shadow-industrial-accent/20' : 'bg-white border-gray-100 text-gray-500 hover:border-gray-200'}`}
                 >
+
                   <div className="flex justify-between items-start mb-3 relative z-10">
                     <span className={`text-[9px] font-black uppercase tracking-widest ${activeInvoice?.id === inv.id ? 'text-white' : 'text-industrial-red'}`}>{inv.id}</span>
                     <div className={`text-[8px] font-black uppercase px-2 py-0.5 rounded ${inv.status === 'Paid' ? 'bg-green-500/10 text-green-500' : 'bg-orange-500/10 text-orange-500'}`}>
@@ -161,7 +150,7 @@ const Invoice = () => {
                     </div>
                     <div className={`text-xl font-display font-black tracking-tighter ${activeInvoice?.id === inv.id ? 'text-white' : 'text-industrial-gray'}`}>{inv.amount}</div>
                   </div>
-                </motion.div>
+                </div>
               ))}
             </div>
           </div>
@@ -169,13 +158,13 @@ const Invoice = () => {
           {/* Centered Invoice Preview */}
           <div className="lg:col-span-8 flex justify-center print:col-span-12">
             {activeInvoice && (
-              <motion.div
+              <div
                 key={activeInvoice.id}
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
                 className="w-full max-w-2xl space-y-6"
               >
-                <div id="invoice-capture" style={{fontFamily: 'Inter, sans-serif'}} className="bg-white overflow-hidden text-black w-full border border-slate-200 invoice-print-container">
+                <div className="w-full overflow-x-auto pb-2 scrollbar-hide">
+                  <div id="invoice-capture" style={{fontFamily: 'Inter, sans-serif', minWidth: '650px'}} className="bg-white text-black w-full border border-slate-200 invoice-print-container mx-auto">
+
                   {/* Header */}
                   <div className="px-8 py-5 bg-industrial-accent flex justify-between items-center">
                     <div className="flex items-center gap-3">
@@ -256,6 +245,7 @@ const Invoice = () => {
                     </div>
                   </div>
 
+                  </div>
                 </div>
 
                 {/* Styled Centered Actions */}
@@ -273,7 +263,7 @@ const Invoice = () => {
                     <Printer size={18} /> Print Record
                   </button>
                 </div>
-              </motion.div>
+              </div>
             )}
           </div>
         </div>
@@ -302,5 +292,7 @@ const Invoice = () => {
     </div>
   );
 };
+
+
 
 export default Invoice;
