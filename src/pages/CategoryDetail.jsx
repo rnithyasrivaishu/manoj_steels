@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Filter, Search, ChevronLeft, ChevronRight, PhoneCall, Package, Plus, X, Upload, Trash2, Image as ImageIcon, CheckCircle } from 'lucide-react';
+import { Filter, Search, ChevronLeft, Package, Plus, X, Upload, Trash2, Image as ImageIcon, CheckCircle, ShoppingCart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import ProductCard from '../components/common/ProductCard';
 import { CATEGORIES, PRODUCTS, BRANDS } from '../utils/mockData';
 import { fetchProducts, addProduct, deleteProduct } from '../utils/api';
@@ -11,6 +12,7 @@ import { fetchProducts, addProduct, deleteProduct } from '../utils/api';
 const CategoryDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const cartQuantity = useSelector(state => state.cart.totalQuantity);
   const fileInputRef = useRef(null);
   const [activeCategory, setActiveCategory] = useState(null);
   const [activeBrands, setActiveBrands] = useState([]);
@@ -31,24 +33,33 @@ const CategoryDetail = () => {
       const savedCats = localStorage.getItem('manoj_categories');
       const currentCategories = savedCats ? JSON.parse(savedCats) : CATEGORIES;
       const currentCat = currentCategories.find(c => c.id === id);
-      
+
+      // Always start with what is in localStorage (includes admin-added products)
+      const savedProducts = localStorage.getItem('manoj_products');
+      let baseProducts = savedProducts ? JSON.parse(savedProducts) : [...PRODUCTS];
+
       const apiProducts = await fetchProducts();
-      if (apiProducts) {
+      if (apiProducts && apiProducts.length > 0) {
         const mappedProducts = apiProducts.map(p => ({
           id: p.id.toString(),
-          name: p.name,
-          brand: p.brand || 'Generic',
+          name: p.product_name,
+          brand: p.brand_name || 'Generic',
           price: p.price,
           category: p.category_name || (p.category === parseInt(id) ? currentCat?.name : p.category),
           stock: p.stock_quantity || p.stock || 0,
-          image: p.image || 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=800&auto=format&fit=crop', // Default image if null
+          image: p.product_image || p.image || '',
           description: p.description || ''
         }));
-        
-        // Sync: API is the source of truth for existing products
-        setLocalProducts(mappedProducts);
 
+        // Merge: keep base (admin+mock) products, add API ones that don't already exist
+        const existingIds = new Set(baseProducts.map(p => p.id.toString()));
+        const newFromApi = mappedProducts.filter(p => !existingIds.has(p.id));
+        baseProducts = [...baseProducts, ...newFromApi];
       }
+
+      // Save merged list back so future loads are consistent
+      localStorage.setItem('manoj_products', JSON.stringify(baseProducts));
+      setLocalProducts(baseProducts);
       setIsLoading(false);
     };
 
@@ -133,13 +144,11 @@ const CategoryDetail = () => {
   
   const filteredProducts = localProducts.filter(p => {
     // Robust category matching (handles 'TMT Bar' vs 'TMT Bars', etc.)
-    const normalize = (name) => name?.toLowerCase().replace(/\s+s$/, '').replace(/s$/, '').trim();
-    const matchesCategory = normalize(p.category) === normalize(activeCategory?.name) || 
-                            p.category?.toLowerCase().includes(activeCategory?.name?.toLowerCase()) ||
-                            activeCategory?.name?.toLowerCase().includes(p.category?.toLowerCase());
+      const normalize = (name) => name?.toLowerCase().replace(/\s+s$/, '').replace(/s$/, '').trim();
+      const matchesCategory = normalize(p.category) === normalize(activeCategory?.name);
                             
     const matchesBrand = activeBrands.length === 0 || activeBrands.includes(p.brand);
-    const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = (p.name || '').toLowerCase().includes((searchQuery || '').toLowerCase());
     return matchesCategory && matchesBrand && matchesSearch;
   });
 
@@ -240,16 +249,12 @@ const CategoryDetail = () => {
     if (!productToDelete) return;
     
     setIsLoading(true);
-    // Note: Assuming deleteProduct endpoint is available. Adjust if it uses category endpoint as per prompt.
-    const success = await deleteProduct(productToDelete);
+    // Ignore backend deletion errors for mock dummy products
+    await deleteProduct(productToDelete).catch(() => {});
     
-    if (success) {
-      setLocalProducts(localProducts.filter(p => p.id !== productToDelete));
-      setShowSuccessToast(true);
-      setTimeout(() => setShowSuccessToast(false), 3000);
-    } else {
-      alert("Failed to delete product from server.");
-    }
+    setLocalProducts(localProducts.filter(p => p.id !== productToDelete));
+    setShowSuccessToast(true);
+    setTimeout(() => setShowSuccessToast(false), 3000);
     
     setProductToDelete(null);
     setIsLoading(false);
@@ -262,114 +267,37 @@ const CategoryDetail = () => {
   };
 
   return (
-    <div className="bg-background min-h-screen pt-20 pb-12">
-
-
-
-
-      <div className="container mx-auto px-4 md:px-6">
-
-        {/* Back Button */}
-        <button 
-          onClick={handleBackToCategories}
-          className="flex items-center gap-3 text-industrial-accent hover:text-industrial-accentDark transition-colors mb-6 group"
-        >
-          <div className="w-8 h-8 rounded-lg bg-white border-2 border-industrial-accent/20 flex items-center justify-center group-hover:bg-industrial-accent group-hover:text-white transition-all shadow-sm">
-            <ChevronLeft size={16} strokeWidth={4} />
-          </div>
-          <span className="text-[11px] font-black uppercase tracking-[0.3em]">BACK</span>
-        </button>
-
-        {/* Professional Header - Side by Side Layout */}
-        <div className="flex flex-row gap-4 md:gap-8 items-start mb-4 md:mb-6">
-
-          <div className="w-24 h-24 md:w-48 md:h-48 shrink-0 rounded-2xl overflow-hidden shadow-2xl border border-gray-100">
-
-            <img 
-              src={activeCategory?.image} 
-              alt={activeCategory?.name} 
-              className="w-full h-full object-cover"
+    <div className="bg-gray-50 min-h-screen pt-[72px]">
+      <div className="container mx-auto px-4 pt-2 pb-4">
+        {/* Search, Filter, and Back Button Row */}
+        <div className="flex gap-2 mb-6 items-center">
+          <button 
+            onClick={handleBackToCategories} 
+            className="p-3 text-gray-800 hover:bg-gray-200 rounded-xl transition-colors shadow-sm bg-white border border-gray-100 flex items-center justify-center"
+          >
+            <ChevronLeft size={20} strokeWidth={2.5} />
+          </button>
+          
+          <div className="flex-1 bg-white rounded-xl shadow-sm flex items-center px-4 border border-gray-100">
+            <Search size={18} className="text-gray-400" />
+            <input 
+              type="text" 
+              placeholder={`Search ${activeCategory?.name?.toLowerCase() || 'products'}...`}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="flex-1 bg-transparent border-none outline-none px-3 py-3 text-sm text-gray-800"
             />
           </div>
-          
-          <div className="flex-1 pt-0 md:pt-2">
-
-
-              <h1 className="text-2xl md:text-5xl font-display font-black text-industrial-gray mb-1 md:mb-2 tracking-tight uppercase leading-none">
-                {activeCategory?.name}
-              </h1>
-              <p className="text-gray-400 text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-3">
-                ADD CATEGORIES
-              </p>
-              
-              <button 
-                onClick={() => setShowAddModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 md:px-5 md:py-2.5 bg-industrial-accent text-white text-[8px] md:text-[10px] font-black uppercase tracking-widest rounded-lg md:rounded-xl hover:bg-industrial-accentDark transition-all duration-300 shadow-lg shadow-industrial-accent/20"
-              >
-                <Plus size={10} className="md:w-3.5 md:h-3.5" strokeWidth={4} />
-                Add Product
-              </button>
-
-
-          </div>
+          <button className="bg-blue-600 text-white p-3 rounded-xl shadow-sm hover:bg-blue-700 transition-colors">
+            <Filter size={20} />
+          </button>
         </div>
 
-        <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 md:gap-8">
-          {/* Filters Sidebar */}
-          <aside className="lg:col-span-3 space-y-8 lg:space-y-12">
-            <div>
-              <div className="flex flex-col gap-4 mb-6 group">
-                <h4 className="text-industrial-gray text-xs font-black uppercase tracking-[0.3em] flex items-center gap-3">
-                  <Filter size={14} className="text-industrial-accent" />
-                  BRAND
-                </h4>
-                <form onSubmit={handleAddBrand} className="flex items-center gap-2">
-                  <input 
-                    type="text" 
-                    placeholder="New Brand..." 
-                    value={newBrandName}
-                    onChange={(e) => setNewBrandName(e.target.value)}
-                    className="flex-1 max-w-[200px] bg-gray-50 border-2 border-gray-200 rounded-xl px-4 py-2 text-[10px] outline-none focus:border-gray-300 transition-all uppercase tracking-widest font-black"
-                  />
-                  <button 
-                    type="submit"
-                    className="w-10 h-10 bg-industrial-accent text-white rounded-xl flex items-center justify-center hover:bg-industrial-accentDark transition-colors shadow-lg shadow-industrial-accent/10"
-                  >
-                    <Plus size={16} strokeWidth={3} />
-                  </button>
-                </form>
-              </div>
 
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-3">
-                {filteredBrands.length > 0 ? filteredBrands.map(brand => (
-                  <div
-                    key={brand.id}
-                    className={`flex items-center justify-between w-full lg:max-w-[250px] p-2.5 rounded-xl border transition-all duration-300 group ${activeBrands.includes(brand.name) ? 'border-industrial-accent bg-industrial-accent/5' : 'bg-white border-gray-100 shadow-sm hover:border-gray-200'}`}
-                  >
-                    <button
-                      onClick={() => toggleBrand(brand.name)}
-                      className="flex items-center gap-2 flex-1 text-left overflow-hidden"
-                    >
-                      <span className={`text-[11px] font-black tracking-tight uppercase truncate ${activeBrands.includes(brand.name) ? 'text-industrial-gray' : 'text-gray-500 group-hover:text-industrial-accent'}`}>{brand.name}</span>
-                    </button>
-                    <button
-                      onClick={(e) => handleDeleteBrandClick(e, brand.id)}
-                      className="opacity-100 md:opacity-0 group-hover:opacity-100 p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all shrink-0 ml-2"
-                      title="Delete Brand"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-
-                )) : null}
-              </div>
-            </div>
-          </aside>
-
-
+        <div className="flex flex-col gap-4 md:gap-8">
           {/* Product Grid Area */}
-          <main className="lg:col-span-9">
+          <main className="w-full">
             <div className="flex items-center justify-between mb-4 md:mb-6 pb-2 md:pb-3 border-b-2 border-gray-300">
               <h2 className="text-industrial-gray text-xs font-black uppercase tracking-[0.3em] flex items-center gap-3">
                 <Package size={14} className="text-industrial-accent" />
@@ -387,16 +315,13 @@ const CategoryDetail = () => {
               </div>
             ) : filteredProducts.length > 0 ? (
 
-              <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2 md:gap-4">
-
-
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
 
                 {filteredProducts.map((prod, i) => (
                   <ProductCard 
                     key={prod.id} 
                     product={prod} 
-                    index={i} 
-                    onDelete={handleDeleteProduct} 
+                    onDelete={handleDeleteProduct}
                   />
                 ))}
               </div>
@@ -674,3 +599,4 @@ const CategoryDetail = () => {
 
 
 export default CategoryDetail;
+

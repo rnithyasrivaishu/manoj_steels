@@ -38,15 +38,37 @@
 }
 
 
+/* ============================================
+   PREVENT HORIZONTAL SWIPE PAGE NAVIGATION
+   Scrolling left/right must NOT trigger routing.
+   Only navbar menu clicks should navigate pages.
+   ============================================ */
+html {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  /* Disable horizontal swipe back/forward gesture */
+  touch-action: pan-y;
+}
+
+body {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+  /* IE and Edge */
+  -ms-overflow-style: none;
+  /* Firefox */
+  scrollbar-width: none;
+}
+
 /* Hide scrollbar for Chrome, Safari and Opera */
 ::-webkit-scrollbar {
   display: none;
 }
 
-/* Hide scrollbar for IE, Edge and Firefox */
-body {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
+/* Ensure no child causes horizontal scroll that could trigger swipe */
+#root {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
 }
 
 /* Page Transitions */
@@ -69,4 +91,47 @@ body {
 .page-exit-active {
   opacity: 0;
   transition: opacity 300ms;
+}
+
+/* ============================================
+   PRINT STYLES - Only Receipt Image Prints
+   ============================================ */
+@media print {
+  /* Remove browser default header/footer (URL, title, date/time) */
+  @page {
+    margin: 0;
+    size: auto;
+  }
+
+  /* Hide absolutely everything */
+  body * {
+    visibility: hidden !important;
+  }
+
+  /* Show only the receipt preview box and its children */
+  #receipt-preview,
+  #receipt-preview *,
+  #order-receipt-modal,
+  #order-receipt-modal *,
+  #token-receipt-modal,
+  #token-receipt-modal * {
+    visibility: visible !important;
+  }
+
+  /* Position the receipt at the top-left of the page */
+  #receipt-preview,
+  #order-receipt-modal,
+  #token-receipt-modal {
+    position: fixed !important;
+    top: 20px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: 380px !important;
+    box-shadow: none !important;
+    border-radius: 20px !important;
+    overflow: hidden !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
 }

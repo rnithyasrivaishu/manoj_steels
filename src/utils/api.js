@@ -1,8 +1,10 @@
-const API_BASE_URL = 'https://guidance-glorifier-mango.ngrok-free.dev';
+const API_BASE_URL = 'https://api.codingboss.in/inventory';
 
 export const fetchProducts = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/products/`);
+    const response = await fetch('https://api.codingboss.in/inventory/products/', {
+      headers: { 'ngrok-skip-browser-warning': 'true' }
+    });
     if (!response.ok) throw new Error('Failed to fetch products');
     return await response.json();
   } catch (error) {
@@ -13,7 +15,9 @@ export const fetchProducts = async () => {
 
 export const fetchCategories = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/categories/`);
+    const response = await fetch(`${API_BASE_URL}/categories/`, {
+      headers: { 'ngrok-skip-browser-warning': 'true' }
+    });
     if (!response.ok) throw new Error('Failed to fetch categories');
     return await response.json();
   } catch (error) {
@@ -33,6 +37,7 @@ export const addCategory = async (categoryData) => {
       headers['Content-Type'] = 'application/json';
     }
     headers['Accept'] = 'application/json';
+    headers['ngrok-skip-browser-warning'] = 'true';
 
     const response = await fetch(url, {
       method: 'POST',
@@ -56,12 +61,14 @@ export const addCategory = async (categoryData) => {
 export const addProduct = async (productData) => {
   try {
     const isFormData = productData instanceof FormData;
-    const url = `${API_BASE_URL}/products/add/`;
+    const url = 'https://api.codingboss.in/inventory/products/';
     
     const headers = {};
     if (!isFormData) {
       headers['Content-Type'] = 'application/json';
     }
+    headers['Accept'] = 'application/json';
+    headers['ngrok-skip-browser-warning'] = 'true';
     headers['Accept'] = 'application/json';
 
     const response = await fetch(url, {
@@ -91,6 +98,7 @@ export const deleteCategory = async (categoryName) => {
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
+        'ngrok-skip-browser-warning': 'true'
       },
       body: JSON.stringify({ name: categoryName }),
     });
@@ -115,6 +123,7 @@ export const deleteProduct = async (productId) => {
       method: 'DELETE',
       headers: {
         'Accept': 'application/json',
+        'ngrok-skip-browser-warning': 'true'
       }
     });
     
@@ -132,5 +141,6 @@ export const deleteProduct = async (productId) => {
     return false;
   }
 };
+
 
 

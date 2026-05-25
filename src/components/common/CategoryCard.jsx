@@ -1,9 +1,37 @@
 import { Link } from 'react-router-dom';
-import { Trash2 } from 'lucide-react';
+import { Trash2, ChevronRight } from 'lucide-react';
 
-const CategoryCard = ({ category, onDelete }) => {
+const CategoryCard = ({ category, onDelete, isAdmin }) => {
+  const CardContent = (
+    <div className="flex flex-col gap-4">
+      {/* Image Container */}
+      <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-gray-200 shadow-sm transition-all duration-300 group-hover:shadow-xl group-hover:border-industrial-accent group-hover:-translate-y-1">
+        <img 
+          src={category.image} 
+          alt={category.name} 
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+        />
+        {/* Hover Overlay */}
+        {!isAdmin && (
+          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all duration-300 flex items-center justify-center">
+            <div className="translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 bg-industrial-accent text-white w-8 h-8 md:w-10 md:h-10 rounded-full shadow-lg flex items-center justify-center">
+              <ChevronRight size={18} className="md:w-5 md:h-5" />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Content Area */}
+      <div className="text-center px-2 pb-2 transition-transform duration-300 group-hover:translate-y-1">
+        <h3 className="text-gray-500 text-xs md:text-sm font-display font-bold uppercase tracking-wider transition-colors duration-150 md:group-hover:text-industrial-accent">
+          {category.name}
+        </h3>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="relative group">
+    <div className={`relative group ${isAdmin ? "" : "cursor-pointer"}`}>
       {onDelete && (
         <button 
           onClick={(e) => {
@@ -16,27 +44,18 @@ const CategoryCard = ({ category, onDelete }) => {
           <Trash2 size={10} className="md:w-3 md:h-3" />
         </button>
       )}
-      <Link to={`/category/${category.id}`} className="block">
-        <div className="flex flex-col gap-4">
-          {/* Image Container */}
-          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-gray-200 shadow-sm transition-all duration-300">
-            <img 
-              src={category.image} 
-              alt={category.name} 
-              className="w-full h-full object-cover"
-            />
-          </div>
-
-          {/* Content Area */}
-          <div className="text-center px-2 pb-2">
-            <h3 className="text-gray-500 md:group-hover:text-industrial-accent text-xs md:text-sm font-display font-bold uppercase tracking-wider transition-colors duration-150">
-              {category.name}
-            </h3>
-          </div>
+      {isAdmin ? (
+        <div className="block cursor-default">
+          {CardContent}
         </div>
-      </Link>
+      ) : (
+        <Link to={`/category/${category.id}`} className="block">
+          {CardContent}
+        </Link>
+      )}
     </div>
   );
 };
 
 export default CategoryCard;
+

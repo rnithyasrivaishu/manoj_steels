@@ -9,11 +9,26 @@ const Navbar = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const navLinks = [
-    { name: 'Home', path: '/', type: 'hybrid', hash: '#home' },
-    { name: 'Categories', path: '/categories' },
-    { name: 'Invoice', path: '/invoice' },
-  ];
+  const userRole = localStorage.getItem('userRole');
+
+  const navLinks = userRole === 'Admin' 
+    ? [
+        { name: 'Home', path: '/' },
+        { name: 'Orders', path: '/orders' },
+        { name: 'Tokens', path: '/admin-tokens' },
+        { name: 'Inventory', path: '/inventory' },
+        { name: 'Receipt Option', path: '/admin-panel' },
+        { name: 'Customers', path: '/manage-customers' },
+        { name: 'Employees', path: '/manage-employees' },
+        { name: 'Settings', path: '/settings' }
+      ]
+    : [
+        { name: 'Home', path: '/', type: 'hybrid', hash: '#home' },
+        { name: 'Categories', path: '/categories' },
+        { name: 'Cart', path: '/cart' },
+        { name: 'Token', path: '/token' },
+        { name: 'Profile', path: '/profile' },
+      ];
 
   const handleNavClick = (link) => {
     setIsOpen(false);
@@ -68,15 +83,22 @@ const Navbar = () => {
 
         {/* Desktop Nav */}
         <div className="hidden lg:flex items-center gap-10">
-          {navLinks.map((link) => (
-            <button 
-              key={link.name} 
-              onClick={() => handleNavClick(link)}
-              className="text-[11px] font-black uppercase tracking-[0.2em] transition-all hover:text-industrial-accent/70 text-industrial-accent"
-            >
-              {link.name}
-            </button>
-          ))}
+          {navLinks.map((link) => {
+            const isActive = location.pathname === link.path;
+            return (
+              <button 
+                key={link.name} 
+                onClick={() => handleNavClick(link)}
+                className={`text-[11px] font-black uppercase tracking-[0.2em] transition-all pb-1 border-b-2 ${
+                  isActive 
+                    ? 'text-blue-600 border-blue-600' 
+                    : 'text-industrial-accent border-transparent hover:text-industrial-accent/70'
+                }`}
+              >
+                {link.name}
+              </button>
+            );
+          })}
         </div>
 
 
@@ -106,16 +128,23 @@ const Navbar = () => {
               className="absolute top-full right-4 mt-2 w-64 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-2xl z-[70] lg:hidden overflow-hidden"
             >
               <div className="flex flex-col p-2">
-                {navLinks.map((link, idx) => (
-                  <button 
-                    key={link.name} 
-                    onClick={() => handleNavClick(link)}
-                    className="w-full text-left px-6 py-4 text-sm font-black text-industrial-accent/90 hover:bg-industrial-accent/5 transition-all uppercase tracking-widest border-b border-slate-100 last:border-b-0 flex items-center justify-between group"
-                  >
-                    <span>{link.name}</span>
-                    <div className="w-1.5 h-1.5 rounded-full bg-industrial-accent scale-0 group-hover:scale-100 transition-transform" />
-                  </button>
-                ))}
+                {navLinks.map((link, idx) => {
+                  const isActive = location.pathname === link.path;
+                  return (
+                    <button 
+                      key={link.name} 
+                      onClick={() => handleNavClick(link)}
+                      className={`w-full text-left px-6 py-4 text-sm font-black transition-all uppercase tracking-widest border-b border-slate-100 last:border-b-0 flex items-center justify-between group ${
+                        isActive ? 'text-blue-600 bg-blue-50/50' : 'text-industrial-accent/90 hover:bg-industrial-accent/5'
+                      }`}
+                    >
+                      <span>{link.name}</span>
+                      <div className={`w-1.5 h-1.5 rounded-full transition-transform ${
+                        isActive ? 'bg-blue-600 scale-100' : 'bg-industrial-accent scale-0 group-hover:scale-100'
+                      }`} />
+                    </button>
+                  );
+                })}
                 
               </div>
             </motion.div>

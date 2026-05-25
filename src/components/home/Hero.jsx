@@ -3,8 +3,6 @@ import { motion } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
 import hero1 from '../../assets/hero1.png';
 
-
-
 const Hero = () => {
   return (
     <section id="home" className="relative min-h-screen flex flex-col bg-white overflow-hidden">
@@ -30,10 +28,17 @@ const Hero = () => {
               </span>
             </div>
             
-            <h1 className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-display font-extrabold text-white leading-[0.9] mb-6 tracking-tighter uppercase drop-shadow-2xl">
-              Build your <br />
-              <span className="text-white">dream home with us</span>
-            </h1>
+            <motion.h1 
+              initial={{ opacity: 0, y: 30 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8, ease: "easeOut", delay: 0.2 }}
+              className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-display font-extrabold text-white leading-[1.1] mb-6 tracking-wide uppercase drop-shadow-2xl"
+              style={{
+                textShadow: "-2px -2px 0 #3b82f6, 2px -2px 0 #3b82f6, -2px 2px 0 #3b82f6, 2px 2px 0 #3b82f6, 0px 2px 0 #3b82f6, 2px 0px 0 #3b82f6, 0px -2px 0 #3b82f6, -2px 0px 0 #3b82f6, 0px 0px 20px rgba(59, 130, 246, 0.4)"
+              }}
+            >
+              Build your<br />dream home with us
+            </motion.h1>
           </div>
         </div>
       </div>
@@ -66,3 +71,4 @@ const Hero = () => {
 };
 
 export default Hero;
+
