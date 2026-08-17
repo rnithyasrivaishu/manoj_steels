@@ -1,14 +1,16 @@
+import toast from 'react-hot-toast';
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { User, Phone, MapPin, Lock, Eye, EyeOff, ArrowLeft, Loader2 } from 'lucide-react';
 
-const SIGNUP_API = 'https://api.codingboss.in/intentory/signup/';
+const SIGNUP_API = 'https://refined-alone-causing.ngrok-free.dev/inventory/signup/';
 
 // Role tab config — label shown to user → value sent to API
 const ROLE_TABS = [
-  { label: 'User',     value: 'user'     },
+  { label: 'User', value: 'user' },
   { label: 'Employee', value: 'employee' },
   { label: 'Customer', value: 'customer' },
+  { label: 'Admin', value: 'admin' },
 ];
 
 const Signup = () => {
@@ -38,11 +40,11 @@ const Signup = () => {
     setLoading(true);
     try {
       const payload = {
-        name:     formData.name,
-        phone:    formData.phone,
-        address:  formData.address,
+        name: formData.name,
+        phone: formData.phone,
+        address: formData.address,
         password: formData.password,
-        role:     activeRole,
+        role: activeRole,
       };
 
       const response = await fetch(SIGNUP_API, {
@@ -62,7 +64,7 @@ const Signup = () => {
         existing.push({ ...payload });
         localStorage.setItem('registeredUsers', JSON.stringify(existing));
 
-        alert('Account created successfully! Please login.');
+        toast.error();
         navigate('/login');
       } else {
         setError(
@@ -109,11 +111,10 @@ const Signup = () => {
             <button
               key={tab.value}
               onClick={() => setActiveRole(tab.value)}
-              className={`flex-1 py-2.5 text-[15px] font-bold rounded-xl transition-all duration-300 ${
-                activeRole === tab.value
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'text-gray-500 hover:text-gray-700'
-              }`}
+              className={`flex-1 py-2.5 text-[15px] font-bold rounded-xl transition-all duration-300 ${activeRole === tab.value
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'text-gray-500 hover:text-gray-700'
+                }`}
             >
               {tab.label}
             </button>

@@ -1,7 +1,7 @@
 async function testEndpoint() {
   const urls = [
-    'https://api.codingboss.in/inventory/employee-login/',
-    'https://api.codingboss.in/inventory/login/'
+    'inventory/employee-login/',
+    'inventory/login/'
   ];
   for (let url of urls) {
     try {

@@ -26,11 +26,11 @@ const Invoice = () => {
             <div className="flex items-center gap-4 mb-2 md:mb-4">
               <FileText size={40} className="text-blue-600" />
               <h1 className="text-[28px] font-display font-extrabold text-blue-600 leading-none tracking-tight">
-                RECEIPT
+                VOUCHER
               </h1>
             </div>
             <p className="text-gray-500 text-[10px] md:text-sm font-medium uppercase tracking-widest text-justify md:text-left">
-              View and manage your receipts <br className="hidden md:block" />
+              View and manage your vouchers <br className="hidden md:block" />
               for the completed orders.
             </p>
           </div>

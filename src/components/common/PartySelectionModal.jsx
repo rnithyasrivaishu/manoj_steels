@@ -11,16 +11,24 @@ const PARTY_GRADIENTS = [
 ];
 const getGradient = (idx) => PARTY_GRADIENTS[idx % PARTY_GRADIENTS.length];
 
-const PartySelectionModal = ({ isOpen, onClose, onSelectParty }) => {
+const PartySelectionModal = ({ isOpen, onClose, onSelectParty, isWalkInMode = false }) => {
   const [parties, setParties] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [partyForm, setPartyForm] = useState({ name: '', phone: '' });
   const [partyError, setPartyError] = useState('');
 
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  const userId = currentUser.phone || currentUser.mobile || currentUser.id || 'anonymous';
+
   useEffect(() => {
     if (isOpen) {
       const saved = localStorage.getItem('manoj_parties');
-      setParties(saved ? JSON.parse(saved) : []);
+      let parsedParties = saved ? JSON.parse(saved) : [];
+      if (!parsedParties.find(p => p.id === 'cash-sales')) {
+        parsedParties = [{ id: 'cash-sales', name: 'Cash Sales', phone: '-' }, ...parsedParties];
+        localStorage.setItem('manoj_parties', JSON.stringify(parsedParties));
+      }
+      setParties(parsedParties);
       setShowAddForm(false);
       setPartyForm({ name: '', phone: '' });
       setPartyError('');
@@ -33,11 +41,18 @@ const PartySelectionModal = ({ isOpen, onClose, onSelectParty }) => {
       setPartyError('Please enter a valid 10-digit phone number.'); return;
     }
     
+    if (parties.some(p => p.phone === partyForm.phone.trim())) {
+      setPartyError('This phone number already exists.'); 
+      return;
+    }
+    
     const newParty = {
       id: Date.now().toString(),
       name: partyForm.name.trim(),
       phone: partyForm.phone.trim(),
-      isWalkIn: false,
+      isWalkIn: isWalkInMode,
+      isCash: isWalkInMode,
+      createdBy: userId,
     };
     
     const updatedParties = [...parties, newParty];
@@ -49,7 +64,7 @@ const PartySelectionModal = ({ isOpen, onClose, onSelectParty }) => {
     partyItems[newParty.id] = [];
     localStorage.setItem('manoj_party_items', JSON.stringify(partyItems));
 
-    onSelectParty(newParty);
+    onSelectParty(newParty, true);
   };
 
   if (!isOpen) return null;
@@ -161,7 +176,16 @@ const PartySelectionModal = ({ isOpen, onClose, onSelectParty }) => {
                 <div className="mt-6 mb-2">
                   <div className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3 px-1">Existing Parties</div>
                   <div className="space-y-2">
-                    {parties.map((party, idx) => {
+                    {[...parties]
+                      .filter(p => {
+                        if (p.id === 'cash-sales') return false;
+                        if (!!(p.isWalkIn || p.isCash) !== isWalkInMode) return false;
+                        
+                        const userRole = localStorage.getItem('userRole')?.toLowerCase() || 'customer';
+                        if (userRole === 'admin') return true; // admin sees all
+                        return p.createdBy === userId; // others see their own
+                      })
+                      .map((party, idx) => {
                       const grad = getGradient(idx);
                       return (
                         <button

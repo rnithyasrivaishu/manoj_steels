@@ -1,28 +1,26 @@
-const CART_API_URL = 'https://api.codingboss.in/inventory/cart/';
+const CART_API_URL = 'https://refined-alone-causing.ngrok-free.dev/inventory/cart/';
 
-export const addToPartyCart = async (party, product, quantity, size) => {
+export const addToPartyCart = async (party, product, quantity, size, weight = 0) => {
   try {
     // 1. Update local storage
     const savedItems = JSON.parse(localStorage.getItem('manoj_party_items') || '{}');
     const items = savedItems[party.id] || [];
-    
+
     const qty = parseInt(quantity, 10) || 1;
     const price = parseFloat(product.price) || 0;
+    const wt = parseFloat(weight) || 0;
 
     const newItem = {
       ...product,
+      cartItemId: Date.now() + Math.random().toString(),
       qty: qty,
       size: size,
-      price: price
+      price: price,
+      weight: wt
     };
 
-    const existingIdx = items.findIndex(i => i.id === product.id && i.size === size);
-    if (existingIdx >= 0) {
-      items[existingIdx].qty += qty;
-    } else {
-      items.push(newItem);
-    }
-    
+    items.push(newItem);
+
     savedItems[party.id] = items;
     localStorage.setItem('manoj_party_items', JSON.stringify(savedItems));
 

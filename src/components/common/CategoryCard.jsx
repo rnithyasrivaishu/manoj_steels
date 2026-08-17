@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { Trash2, ChevronRight } from 'lucide-react';
+import { Trash2, ChevronRight, Edit2 } from 'lucide-react';
 
-const CategoryCard = ({ category, onDelete, isAdmin }) => {
+const CategoryCard = ({ category, onDelete, onEdit, isAdmin, onStaticClick }) => {
   const CardContent = (
     <div className="flex flex-col gap-4">
       {/* Image Container */}
@@ -32,19 +32,40 @@ const CategoryCard = ({ category, onDelete, isAdmin }) => {
 
   return (
     <div className={`relative group ${isAdmin ? "" : "cursor-pointer"}`}>
-      {onDelete && (
-        <button 
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onDelete(category.id);
-          }}
-          className="absolute top-1 right-1 md:top-2 md:right-2 z-30 w-6 h-6 md:w-7 md:h-7 bg-white/90 backdrop-blur-sm border border-red-100 text-red-500 rounded-lg flex items-center justify-center hover:bg-red-500 hover:text-white shadow-md opacity-100 md:opacity-0 group-hover:opacity-100 transition-all duration-150"
-        >
-          <Trash2 size={10} className="md:w-3 md:h-3" />
-        </button>
-      )}
-      {isAdmin ? (
+      <div className="absolute top-1 right-1 md:top-2 md:right-2 z-30 flex gap-2 transition-all duration-150">
+        {onEdit && (
+          <button 
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onEdit(category);
+            }}
+            className="w-6 h-6 md:w-7 md:h-7 bg-white/90 backdrop-blur-sm border border-blue-100 text-blue-500 rounded-lg flex items-center justify-center hover:bg-blue-500 hover:text-white shadow-md transition-all duration-150"
+          >
+            <Edit2 size={10} className="md:w-3 md:h-3" />
+          </button>
+        )}
+        {onDelete && (
+          <button 
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onDelete(category.id);
+            }}
+            className="w-6 h-6 md:w-7 md:h-7 bg-white/90 backdrop-blur-sm border border-red-100 text-red-500 rounded-lg flex items-center justify-center hover:bg-red-500 hover:text-white shadow-md transition-all duration-150"
+          >
+            <Trash2 size={10} className="md:w-3 md:h-3" />
+          </button>
+        )}
+      </div>
+      {onStaticClick ? (
+        <div className="block cursor-pointer" onClick={(e) => {
+          e.preventDefault();
+          onStaticClick();
+        }}>
+          {CardContent}
+        </div>
+      ) : isAdmin ? (
         <div className="block cursor-default">
           {CardContent}
         </div>

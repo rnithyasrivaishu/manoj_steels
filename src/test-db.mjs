@@ -1,6 +1,6 @@
 async function testEndpoint() {
   try {
-    const res = await fetch('https://api.codingboss.in/inventory/orders/', {
+    const res = await fetch('inventory/orders/', {
       headers: { 'ngrok-skip-browser-warning': 'true' }
     });
     const data = await res.json();

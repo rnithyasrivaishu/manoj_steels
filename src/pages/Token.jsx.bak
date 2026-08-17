@@ -1,0 +1,439 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ChevronLeft, CheckCircle, Package, MapPin, Truck,
+  Calendar, CreditCard, User, Phone, Tag, Banknote,
+  Hash, Sparkles, ArrowRight, ClipboardList, X, Trash2,
+  RefreshCw, AlertCircle, Loader2, Clock, WifiOff, ChevronDown,
+  Plus, FileText, IndianRupee, XCircle, Edit2
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import logo from '../assets/logo.jpeg';
+/* ─── API BASE ─── */
+const API_BASE = '';
+const BULK_ORDERS_URL = `${API_BASE}/inventory/bulk-orders/`;
+
+/* ─── helpers ─── */
+const formatDate = (dateString) => {
+  if (!dateString) return '—';
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return '—';
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+};
+
+/* ─── Status Badge ─── */
+const StatusBadge = ({ status }) => {
+  const styles = {
+    pending:    { bg: '#fef9c3', color: '#854d0e', border: '#fde047' },
+    processing: { bg: '#dbeafe', color: '#1e40af', border: '#93c5fd' },
+    delivered:  { bg: '#dcfce7', color: '#166534', border: '#86efac' },
+    cancelled:  { bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' },
+  };
+  const key = (status || 'pending').toLowerCase();
+  const s = styles[key] || styles.pending;
+  return (
+    <span style={{
+      background: s.bg, color: s.color, border: `1.5px solid ${s.border}`,
+      borderRadius: 8, padding: '2px 10px', fontSize: 11, fontWeight: 700,
+      textTransform: 'capitalize', letterSpacing: 0.3,
+    }}>
+      {status || 'Pending'}
+    </span>
+  );
+};
+
+/* ─── Field Component ─── */
+const Field = ({ icon: Icon, iconColor = '#2563eb', label, children, optional = false }) => (
+  <div style={{ marginBottom: 0 }}>
+    <label style={{ fontSize: 11.5, fontWeight: 800, color: '#1e293b', textTransform: 'uppercase', letterSpacing: 0.8, display: 'block', marginBottom: 6 }}>
+      {label}{optional && <span style={{ color: '#9ca3af', fontWeight: 600, textTransform: 'none', letterSpacing: 0 }}> (optional)</span>}
+    </label>
+    <div style={{ display: 'flex', alignItems: 'center', background: '#f8faff', border: '2px solid #bfdbfe', borderRadius: 13, padding: '0 14px', height: 48, transition: 'all .2s ease' }}
+      onFocus={e => { e.currentTarget.style.borderColor = '#2563eb'; e.currentTarget.style.background = '#fff'; e.currentTarget.style.boxShadow = '0 0 0 4px rgba(37,99,235,0.12)'; }}
+      onBlur={e => { e.currentTarget.style.borderColor = '#bfdbfe'; e.currentTarget.style.background = '#f8faff'; e.currentTarget.style.boxShadow = 'none'; }}
+    >
+      <span style={{ display: 'flex', alignItems: 'center', marginRight: 10, flexShrink: 0, color: iconColor }}><Icon size={18} /></span>
+      {children}
+    </div>
+  </div>
+);
+
+const inputStyle = {
+  flex: 1, background: 'transparent', border: 'none', outline: 'none',
+  fontSize: 15, fontWeight: 600, color: '#111827', fontFamily: 'Inter, sans-serif',
+};
+
+/* ═══════════════════════════════════════════════ */
+const Token = () => {
+  const navigate = useNavigate();
+
+  /* ── Current user ── */
+  const currentUser = (() => {
+    try { return JSON.parse(localStorage.getItem('currentUser') || '{}'); } catch { return {}; }
+  })();
+  const userRole = localStorage.getItem('userRole') || 'User';
+  const userName = currentUser.name || currentUser.username || 'User';
+  const isCustomer = userRole.toLowerCase() === 'customer' || userRole.toLowerCase() === 'user';
+
+  /* ── Form state ── */
+  const [brands, setBrands] = useState(() => {
+    try {
+      const stored = localStorage.getItem('manoj_token_brands');
+      return stored ? JSON.parse(stored) : ['Cement'];
+    } catch {
+      return ['Cement'];
+    }
+  });
+
+  const emptyForm = {
+    paymentOption: 'cash',
+    partyName: '',
+    items: [{ brand: brands.length > 0 ? brands[0] : 'Cement', numberOfBags: '' }],
+    deliveryLocation: '',
+    truckNumber: '',
+    dateTime: '',
+    phoneNumber: '',
+  };
+  const [formData, setFormData] = useState(emptyForm);
+  const [isOtherVehicle, setIsOtherVehicle] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editTokenId, setEditTokenId] = useState(null);
+
+  /* ── API state ── */
+  const [bulkOrders, setBulkOrders] = useState([]);
+  const [apiLoading, setApiLoading] = useState(false);
+  const [apiError, setApiError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  /* ── UI state ── */
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [generatedToken, setGeneratedToken] = useState('');
+  const [selectedDate, setSelectedDate] = useState(new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]);
+  const [activeFilter, setActiveFilter] = useState('today');
+  const [showBill, setShowBill] = useState(null);
+
+  /* ── Toast ── */
+  const [toast, setToast] = useState(null);
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  /* ── Confirm Dialog ── */
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  // Usage: showConfirm({ title, message, onConfirm })
+  const showConfirm = (opts) => setConfirmDialog(opts);
+  const [billConfig, setBillConfig] = useState({
+    businessName: 'MANOJ STEELS',
+    contactNumber: '9994488447, 9364476444',
+    businessAddress: '201, Sathy Aathani main road, TN palayam',
+    dueDate: '',
+    paymentMethod: 'CASH / CREDIT',
+    whatsappNumber: '',
+    customerName: '',
+    balanceAmount: ''
+  });
+  const [cancelledIds, setCancelledIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('emp_cancelled_tokens') || '[]'); } catch { return []; }
+  });
+
+  const [isPrinting, setIsPrinting] = useState(false);
+
+  const handleDirectPrint = async (bill) => {
+    if (isPrinting) return;
+    setIsPrinting(true);
+    try {
+      const ESC = '\x1b';
+      const GS = '\x1d';
+      const INIT = ESC + '@';
+      const BOLD_ON = ESC + 'E' + '\x01';
+      const BOLD_OFF = ESC + 'E' + '\x00';
+      const CENTER = ESC + 'a' + '\x01';
+      const LEFT = ESC + 'a' + '\x00';
+      const CUT = GS + 'V' + '\x41' + '\x00';
+      
+      let text = INIT;
+      text += CENTER + BOLD_ON + "MANOJ STEELS\n" + BOLD_OFF;
+      text += "66/A, Thiru-vi-ka industrial estate\nGuindy, Chennai - 32\n";
+      text += "Ph: 22500858, 22501099, 9841029306\n";
+      text += "------------------------------------------------\n";
+      text += LEFT;
+      text += `Party Name: ${bill.partyName || 'Customer'}\n`;
+      text += `Phone: ${bill.phoneNumber || bill.phone || '-'}\n`;
+      text += `Date: ${new Date().toLocaleString('en-IN')}\n`;
+      text += `Payment: ${bill.paymentOption || 'CREDIT'}\n`;
+      text += "------------------------------------------------\n";
+      
+      text += "Product                     Qty      Rate\n";
+      text += "------------------------------------------------\n";
+      if (bill.items && bill.items.length > 0) {
+        bill.items.forEach(item => {
+          const name = (item.name || item.product_name || 'Product').substring(0, 24).padEnd(24);
+          const qty = String(item.quantity || item.qty || 1).padStart(5);
+          const unit = item.unitPrice ?? (item.totalPrice ? item.totalPrice / (item.quantity || item.qty || 1) : 0);
+          const rate = String(unit > 0 ? unit : '-').padStart(10);
+          text += `${name} ${qty} ${rate}\n`;
+        });
+      } else {
+        const brandsStr = bill.brand || 'Cement';
+        const brandList = brandsStr.includes(',') ? brandsStr.split(',') : [brandsStr];
+        brandList.forEach(b => {
+            const parts = b.trim().split('*');
+            let bName = parts[0] ? parts[0].trim() : 'Cement';
+            let bQty = parts[1] ? parts[1].replace(/bag/i, '').trim() : (bill.numberOfBags || 0);
+            const name = bName.substring(0, 24).padEnd(24);
+            const qty = String(bQty).padStart(5);
+            const rate = "-".padStart(10);
+            text += `${name} ${qty} ${rate}\n`;
+        });
+      }
+      
+      text += "------------------------------------------------\n";
+      if (bill.totalAmount) {
+        text += BOLD_ON + `Grand Total: Rs ${bill.totalAmount.toLocaleString()}\n` + BOLD_OFF;
+      }
+      
+      text += CENTER + "\nGoods once sold cannot be returned.\n";
+      text += "~ Manoj Steels ~\n\n\n\n";
+      text += CUT;
+
+      const response = await fetch('http://192.168.1.87:9100/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        mode: 'no-cors',
+        body: text,
+      });
+      showToast('Token sent to printer automatically!');
+      setTimeout(() => { window.location.reload(); }, 1500);
+    } catch (error) {
+      console.error('Direct print error:', error);
+      showToast('Printer error. Ensure you are on the same WiFi network.', 'error');
+      setIsPrinting(false);
+    }
+  };
+
+  const handleBillOpen = (token) => {
+    setShowBill(token);
+    setBillConfig(prev => ({
+      ...prev,
+      whatsappNumber: token.phoneNumber || prev.whatsappNumber,
+      paymentMethod: (token.paymentOption || 'CASH').toUpperCase(),
+      customerName: token.partyName || '',
+      balanceAmount: token.totalAmount || ''
+    }));
+  };
+
+  const set = (key) => (e) => setFormData((p) => ({ ...p, [key]: e.target.value }));
+
+  /* ── Fetch bulk orders from API ── */
+  const fetchBulkOrders = useCallback(async () => {
+    setApiLoading(true);
+    setApiError(null);
+    try {
+      const res = await fetch(BULK_ORDERS_URL, {
+        method: 'GET',
+        referrerPolicy: 'no-referrer',
+        headers: { 'ngrok-skip-browser-warning': 'true', 'Accept': 'application/json' },
+      });
+      if (!res.ok) throw new Error(`Server error: ${res.status}`);
+      const data = await res.json();
+      const apiTokens = Array.isArray(data) ? data : (data.value || []);
+      const formattedTokens = apiTokens.map(t => {
+  const handleBillOpen = (token) => {
+    setShowBill(token);
+    setBillConfig(prev => ({
+      ...prev,
+      whatsappNumber: token.phoneNumber || prev.whatsappNumber,
+      paymentMethod: (token.paymentOption || 'CASH').toUpperCase(),
+      customerName: token.partyName || '',
+      balanceAmount: token.totalAmount || ''
+    }));
+  };
+
+  const set = (key) => (e) => setFormData((p) => ({ ...p, [key]: e.target.value }));
+
+  /* ── Fetch bulk orders from API ── */
+  const fetchBulkOrders = useCallback(async () => {
+    setApiLoading(true);
+    setApiError(null);
+    try {
+      const res = await fetch(BULK_ORDERS_URL, {
+        method: 'GET',
+        referrerPolicy: 'no-referrer',
+        headers: { 'ngrok-skip-browser-warning': 'true', 'Accept': 'application/json' },
+      });
+      if (!res.ok) throw new Error(`Server error: ${res.status}`);
+      const data = await res.json();
+      const apiTokens = Array.isArray(data) ? data : (data.value || []);
+      const formattedTokens = apiTokens.map(t => {
+          const rawTruck = (t.truck_number || '').replace(/^\[(CREDIT|CASH|ONLINE|credit|cash|online)\]/i, '').trim();
+          const payType = t.payment_type === 'online' ? 'credit' : (t.payment_type || 'cash');
+          
+          let finalPartyName = t.customer_name || 'Customer';
+          let finalBrand = t.category_name || 'Cement';
+          if (finalPartyName.includes('||')) {
+            const parts = finalPartyName.split('||');
+            finalPartyName = parts[0];
+            finalBrand = parts[1] || finalBrand;
+          }
+
+          return {
+            id: t.id,
+            token: t.id ? `MS${String(t.id).padStart(3, '0')}` : t.id,
+            partyName: finalPartyName,
+            phoneNumber: t.phone || t.phone_number || t.contact_number || t.phoneNumber || '',
+            numberOfBags: t.number_of_bags || 0,
+            brand: finalBrand,
+            deliveryLocation: t.delivery_address || '',
+          truckNumber: rawTruck,
+          paymentOption: payType,
+          createdAt: t.created_at || new Date().toISOString(),
+          dateTime: t.delivery_date || '',
+          status: t.status || 'Pending'
+        };
+      }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      setBulkOrders(formattedTokens);
+    } catch (err) {
+      setApiError(err.message || 'Failed to load orders');
+    } finally {
+      setApiLoading(false);
+    }
+  }, []);
+
+  const isSubmittingRef = useRef(false);
+
+    useEffect(() => { 
+      fetchBulkOrders(); 
+      const interval = setInterval(fetchBulkOrders, 10000);
+      return () => clearInterval(interval);
+                      <div className="flex items-start">
+                        <div className="w-[80px] text-gray-500 font-bold capitalize">
+                          {userRole && userRole.toLowerCase() !== 'admin' ? userRole : 'Employee'}:
+                        </div>
+                        <div className="flex-1 font-black text-gray-900">
+                          {showBill.createdBy && showBill.createdBy !== 'Admin' && showBill.createdBy !== 'admin' ? showBill.createdBy : (userName && userName !== 'Admin' && userName !== 'admin' ? userName : 'Employee')}
+                        </div>
+                      </div>
+                      <div className="flex items-start">
+                        <div className="w-[80px] text-gray-500 font-bold">Payment:</div>
+                        <div className="flex-1 font-black text-blue-500 uppercase tracking-wide">
+                          {showBill.paymentOption || 'CREDIT'}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="w-full text-gray-800 font-black overflow-hidden whitespace-nowrap tracking-widest mb-4 select-none opacity-50 text-[10px]">
+                      {'~'.repeat(100)}
+                    </div>
+                    <div className="w-full flex-1 mb-4">
+                      <div className="flex font-black text-gray-900 mb-2 border-b-2 border-blue-500 pb-1.5 text-[11px]">
+                        <div className="flex-1">Product</div>
+                        <div className="w-12 text-center">Qty</div>
+                        <div className="w-16 text-right">Rate</div>
+                      </div>
+                      <div className="space-y-2">
+                        {(() => {
+                           const brandsStr = showBill.brand || 'Cement';
+                           const brandList = brandsStr.includes(',') ? brandsStr.split(',') : [brandsStr];
+                           
+                           return brandList.map((b, i) => {
+                             const parts = b.trim().split('*');
+                             let bName = parts[0] ? parts[0].trim() : 'Cement';
+                             let bQty = parts[1] ? parts[1].replace(/bag/i, '').trim() : (showBill.numberOfBags || 0);
+                             
+                             return (
+                                <div key={i} className="flex text-blue-500 font-bold text-[11px] items-center">
+                                  <div className="flex-1 pr-2 leading-tight flex items-center gap-1.5">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0"></span>
+                                    {bName}
+                                  </div>
+                                  <div className="w-12 text-center">{bQty}</div>
+                                  <div className="w-16 text-right">—</div>
+                                </div>
+                             );
+                           });
+                        })()}
+                      </div>
+                    </div>
+                    <div className="w-full text-gray-800 font-black overflow-hidden whitespace-nowrap tracking-widest mb-4 select-none opacity-50 text-[10px]">
+                      {'~'.repeat(100)}
+                    </div>
+                    <div className="text-center w-full mt-6">
+                      <div className="text-gray-400 text-[10px] italic mb-1.5">Goods once sold cannot be returned.</div>
+                      <div className="text-blue-500 font-bold text-[12px]">~ Manoj Steels ~</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ═══ Success Modal ═══ */}
+      <AnimatePresence>
+        {showSuccess && (
+          <motion.div
+            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => setShowSuccess(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.85, opacity: 0, y: 20 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.85, opacity: 0, y: 20 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              onClick={e => e.stopPropagation()}
+              style={{
+                background: '#fff', borderRadius: 28, padding: '36px 28px 28px',
+                width: '100%', maxWidth: 340,
+                display: 'flex', flexDirection: 'column', alignItems: 'center',
+                boxShadow: '0 32px 80px rgba(0,0,0,0.22)', position: 'relative', overflow: 'hidden',
+              }}
+            >
+              {/* Top accent bar */}
+              <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 5, background: 'linear-gradient(90deg,#2563eb,#60a5fa,#a78bfa)' }} />
+
+              {/* Close */}
+              <button onClick={() => setShowSuccess(false)}
+                style={{ position: 'absolute', top: 14, right: 14, background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4 }}>
+                <X size={20} strokeWidth={2.5} />
+              </button>
+
+              {/* Success icon */}
+              <motion.div
+                initial={{ scale: 0 }} animate={{ scale: 1 }}
+                transition={{ delay: 0.12, type: 'spring', stiffness: 400, damping: 22 }}
+                style={{ width: 72, height: 72, borderRadius: '50%', background: 'linear-gradient(135deg,#dcfce7,#bbf7d0)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 24px rgba(22,163,74,0.25)', marginBottom: 18 }}
+              >
+                <CheckCircle size={36} color="#16a34a" strokeWidth={2.5} />
+              </motion.div>
+
+              <div style={{ fontSize: 20, fontWeight: 900, color: '#111827', marginBottom: 6, letterSpacing: '-0.4px', textAlign: 'center' }}>Token Created!</div>
+              <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 22, textAlign: 'center' }}>Order has been submitted successfully.</div>
+
+              {/* Token number box */}
+              <div style={{ width: '100%', background: 'linear-gradient(135deg,#eff6ff,#dbeafe)', border: '2px dashed #93c5fd', borderRadius: 16, padding: '14px 20px', textAlign: 'center', marginBottom: 20 }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: '#60a5fa', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>Token Number</div>
+                <div style={{ fontSize: 34, fontWeight: 900, color: '#1d4ed8', letterSpacing: 5 }}>{generatedToken}</div>
+              </div>
+
+              <button
+                onClick={() => setShowSuccess(false)}
+                style={{ width: '100%', height: 50, background: 'linear-gradient(135deg,#1d4ed8,#2563eb)', color: '#fff', border: 'none', borderRadius: 14, fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'Inter, sans-serif', boxShadow: '0 4px 16px rgba(37,99,235,0.35)' }}
+              >
+                ✓ Done
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+    </>
+  );
+};
+
+export default Token;
+

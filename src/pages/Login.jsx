@@ -1,318 +1,274 @@
+import toast from 'react-hot-toast';
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { Phone, Lock, Eye, EyeOff } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Phone, Lock, Eye, EyeOff, Loader2, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
+import hero1 from '../assets/hero1.png';
+import logo from '../assets/logo.jpeg';
 
 const Login = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('Customer');
   const [showPassword, setShowPassword] = useState(false);
-  const [formData, setFormData] = useState({
-    mobile: '',
-    password: '',
-    rememberMe: false
-  });
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({ mobile: '', password: '' });
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    if (formData.mobile && formData.password) {
-      if (activeTab === 'Admin') {
-        // Admin Login (Local Storage)
-        const existingUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-        
-        // Find matching user
-        const validUser = existingUsers.find(
-          u => (u.mobile === formData.mobile || u.phone === formData.mobile) && u.password === formData.password && u.role === activeTab
-        );
+    if (!formData.mobile || !formData.password) {
+      toast.error('Please enter both phone number and password.');
+      return;
+    }
+    setLoading(true);
 
-        if (validUser) {
-          // Authentication successful
-          localStorage.setItem('isAuthenticated', 'true');
-          localStorage.setItem('userRole', activeTab);
-          localStorage.setItem('currentUser', JSON.stringify(validUser));
+    // Bypass API for local admin login
+    const existingUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+    const customAdmin = existingUsers.find((u) => u.role === 'Admin');
+    const adminMobile = customAdmin ? customAdmin.mobile || customAdmin.phone : '1234567890';
+    const adminPassword = customAdmin ? customAdmin.password : 'admin';
+
+    if (formData.mobile === adminMobile && formData.password === adminPassword) {
+      const adminUser = customAdmin || { name: 'Admin', mobile: '1234567890', phone: '1234567890', role: 'Admin' };
+      localStorage.setItem('isAuthenticated', 'true');
+      localStorage.setItem('userRole', 'Admin');
+      localStorage.setItem('currentUser', JSON.stringify(adminUser));
+      sessionStorage.removeItem('adminViewMode');
+      navigate('/');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const response = await fetch('https://refined-alone-causing.ngrok-free.dev/inventory/login/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
+        body: JSON.stringify({
+          phone: formData.mobile,
+          mobile: formData.mobile,
+          username: formData.mobile,
+          password: formData.password,
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const userObj = data.user || data.admin || data.employee || data.customer || data || {};
+        const backendRole = (userObj.role || 'Customer').toLowerCase();
+        const finalRole = backendRole.charAt(0).toUpperCase() + backendRole.slice(1);
+        const computedName = userObj.name || userObj.full_name || userObj.fullname ||
+          userObj.customer_name || userObj.employee_name || userObj.username || '';
+        const mergedUser = {
+          ...userObj,
+          // Place computed fields AFTER spread so they override empty API values
+          name: computedName,
+          phone: userObj.phone || userObj.mobile || userObj.mobile_number || userObj.phone_number || formData.mobile,
+          mobile: userObj.mobile || userObj.phone || formData.mobile,
+          loginPhone: formData.mobile,
+          role: finalRole,
+          address: userObj.address || userObj.location || userObj.city || '',
+        };
+        localStorage.setItem('isAuthenticated', 'true');
+        localStorage.setItem('userRole', finalRole);
+        localStorage.setItem('currentUser', JSON.stringify(mergedUser));
+        sessionStorage.removeItem('adminViewMode');
+        if (finalRole === 'Admin') {
+          const eu = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+          const filtered = eu.filter((u) => u.role !== 'Admin');
+          filtered.push({ ...mergedUser, role: 'Admin', mobile: formData.mobile, password: formData.password });
+          localStorage.setItem('registeredUsers', JSON.stringify(filtered));
           navigate('/');
         } else {
-          // Authentication failed
-          alert(`Invalid ${activeTab.toLowerCase()} credentials. Please check your credentials.`);
+          navigate('/');
         }
       } else {
-        // Customer or Employee Login (API)
-        try {
-          const endpoint = activeTab === 'Customer' 
-            ? 'https://api.codingboss.in/inventory/customer-login/'
-            : 'https://api.codingboss.in/inventory/login/';
-
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'ngrok-skip-browser-warning': 'true'
-            },
-            body: JSON.stringify({
-              phone: formData.mobile,
-              username: formData.mobile,
-              password: formData.password,
-              role: activeTab.toLowerCase()
-            })
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            // Merge backend response with what user typed to ensure name, phone, role are always present
-            const userObj = data.user || data.employee || data.customer || data || {};
-            
-            // STRICT ROLE VALIDATION
-            const backendRole = (userObj.role || '').toLowerCase();
-            const requestedRole = activeTab.toLowerCase();
-            
-            // Ensure Employee doesn't login as Customer, and vice versa
-            // Only strictly block if the backend returned 'employee' or 'customer' explicitly
-            if (backendRole && (backendRole === 'employee' || backendRole === 'customer') && backendRole !== requestedRole) {
-              alert(`Role Mismatch! You are registered as a ${backendRole}, but you are trying to log in as a ${requestedRole}. Please select the correct tab.`);
-              return; // Prevent login
-            }
-            const mergedUser = {
-              name:     userObj.name
-                     || userObj.full_name
-                     || userObj.fullname
-                     || userObj.customer_name
-                     || userObj.employee_name
-                     || userObj.username
-                     || '',
-              phone:    userObj.phone
-                     || userObj.mobile
-                     || userObj.mobile_number
-                     || userObj.phone_number
-                     || formData.mobile,   // always fall back to what user typed
-              role:     userObj.role || activeTab,
-              address:  userObj.address
-                     || userObj.location
-                     || userObj.city
-                     || '',
-              ...userObj,  // keep any extra backend fields
-            };
-            localStorage.setItem('isAuthenticated', 'true');
-            localStorage.setItem('userRole', activeTab);
-            localStorage.setItem('currentUser', JSON.stringify(mergedUser));
-            navigate('/');
-          } else {
-            // Authentication failed
-            const errorData = await response.json().catch(() => ({}));
-            alert(errorData.error || errorData.message || `Invalid ${activeTab.toLowerCase()} credentials`);
-          }
-        } catch (error) {
-          console.error('Login error:', error);
-          alert('Network error. Please try again.');
-        }
+        const errorData = await response.json().catch(() => ({}));
+        toast.error(errorData.detail || errorData.message || errorData.error || 'Invalid credentials. Please try again.');
       }
-    } else {
-      alert("Please enter both mobile number and password.");
+    } catch (error) {
+      console.error('Login error:', error);
+      const eu = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+      const ca = eu.find((u) => u.role === 'Admin');
+      const am = ca ? ca.mobile || ca.phone : '1234567890';
+      const ap = ca ? ca.password : 'admin';
+      if (formData.mobile === am && formData.password === ap) {
+        const adminUser = ca || { name: 'Admin', mobile: '1234567890', phone: '1234567890', role: 'Admin' };
+        localStorage.setItem('isAuthenticated', 'true');
+        localStorage.setItem('userRole', 'Admin');
+        localStorage.setItem('currentUser', JSON.stringify(adminUser));
+        sessionStorage.removeItem('adminViewMode');
+        navigate('/');
+        return;
+      }
+      toast.error(error.message || 'Network error. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <>
-      {/* ── CSS Keyframe Animation ── */}
-      <style>{`
-        @keyframes gradientShift {
-          0%   { background-position: 0% 50%; }
-          50%  { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
-        }
-        @keyframes floatOrb1 {
-          0%   { transform: translate(0px, 0px) scale(1); }
-          25%  { transform: translate(80px, 60px) scale(1.1); }
-          50%  { transform: translate(140px, -40px) scale(0.95); }
-          75%  { transform: translate(-60px, 80px) scale(1.05); }
-          100% { transform: translate(0px, 0px) scale(1); }
-        }
-        @keyframes floatOrb2 {
-          0%   { transform: translate(0px, 0px) scale(1); }
-          25%  { transform: translate(-100px, -80px) scale(0.9); }
-          50%  { transform: translate(-60px, -160px) scale(1.1); }
-          75%  { transform: translate(80px, -60px) scale(0.95); }
-          100% { transform: translate(0px, 0px) scale(1); }
-        }
-        @keyframes floatOrb3 {
-          0%   { transform: translate(0px, 0px) scale(1); opacity: 0.15; }
-          50%  { transform: translate(60px, -80px) scale(1.3); opacity: 0.28; }
-          100% { transform: translate(0px, 0px) scale(1); opacity: 0.15; }
-        }
-        .login-bg {
-          background: linear-gradient(-45deg, #0d1220, #0a1628, #0d2347, #0a1220, #1a2a4a, #0d1835);
-          background-size: 500% 500%;
-          animation: gradientShift 16s ease infinite;
-        }
-        .orb1 { animation: floatOrb1 20s ease-in-out infinite; }
-        .orb2 { animation: floatOrb2 26s ease-in-out infinite; }
-        .orb3 { animation: floatOrb3 15s ease-in-out infinite; }
-        
-        
-      `}</style>
+    <div className="min-h-screen bg-white flex flex-col lg:flex-row overflow-hidden">
 
-      <div className="login-bg min-h-screen relative flex flex-col items-center justify-center overflow-hidden">
-        
-        {/* Orb 1 — Blue */}
-        <div className="orb1 absolute top-[-5%] left-[-5%] w-[520px] h-[520px] rounded-full blur-[130px] z-0"
-          style={{ background: 'radial-gradient(circle, rgba(59,130,246,0.55) 0%, rgba(37,99,235,0.2) 60%, transparent 100%)' }}
-        />
+      {/* ── LEFT: Hero Image Panel (desktop only) ── */}
+      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden">
+        {/* Background Image */}
+        <img src={hero1} alt="Manoj Steels" className="absolute inset-0 w-full h-full object-cover" />
+        {/* Dark overlay */}
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-900/80 via-blue-800/70 to-slate-900/80" />
+        {/* Content over image */}
+        <div className="relative z-10 flex flex-col justify-between p-12 w-full">
+          {/* Brand */}
+          <div className="flex items-center gap-3">
+            <div>
+              <p className="text-white font-black text-[17px] tracking-tight leading-none">MANOJ STEELS</p>
+              <p className="text-blue-200 text-[11px] font-bold uppercase tracking-[0.25em]">Premium Steel Solutions</p>
+            </div>
+          </div>
 
-        {/* Orb 2 — Indigo/Violet */}
-        <div className="orb2 absolute bottom-[-10%] right-[-5%] w-[580px] h-[580px] rounded-full blur-[140px] z-0"
-          style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.45) 0%, rgba(79,70,229,0.15) 60%, transparent 100%)' }}
-        />
-
-        {/* Orb 3 — Cyan accent */}
-        <div className="orb3 absolute top-[35%] left-[25%] w-[380px] h-[380px] rounded-full blur-[110px] z-0"
-          style={{ background: 'radial-gradient(circle, rgba(34,211,238,0.18) 0%, transparent 70%)' }}
-        />
-
-        {/* Subtle grid */}
-        <div className="absolute inset-0 z-0"
-          style={{
-            backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.035) 1px, transparent 1px)',
-            backgroundSize: '32px 32px'
-          }}
-        />
-
-        <div className="relative z-10 w-full px-6 max-w-md flex flex-col items-center">
-          {/* Header Text */}
-          <div className="text-center mb-8">
-            <h1 className="text-4xl font-black text-white tracking-wide mb-2 drop-shadow-md">
-              Welcome Back
-            </h1>
-            <p className="text-white/70 text-[15px] font-medium drop-shadow">
-              Sign in to continue building your<br />dreams
+          {/* Center tagline */}
+          <div>
+            <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-full px-4 py-1.5 mb-6">
+              <div className="w-2 h-2 bg-blue-400 rounded-full animate-pulse" />
+              <span className="text-blue-100 text-[11px] font-black uppercase tracking-widest">Industry Excellence</span>
+            </div>
+            <h2 className="text-5xl font-black text-white leading-[1.1] uppercase tracking-tight mb-4"
+              style={{ textShadow: '0 2px 20px rgba(59,130,246,0.5)' }}
+            >
+              Build Your<br />Dream Home<br />With Us
+            </h2>
+            <p className="text-blue-100 text-[15px] leading-relaxed font-medium max-w-sm">
+              Providing premium industrial-grade steel and structural solutions for the most ambitious architectural projects.
             </p>
           </div>
 
-          {/* Login Card */}
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="w-full bg-white/95 backdrop-blur-xl rounded-[24px] p-6 shadow-2xl border-[4px] border-blue-400/30"
-          >
-            
-            {/* Custom Tab Toggle */}
-            <div className="bg-[#f0f4f8] p-1.5 rounded-2xl flex mb-8">
-              <button
-                onClick={() => setActiveTab('Customer')}
-                className={`flex-1 py-2.5 text-[15px] font-bold rounded-xl transition-all duration-300 ${
-                  activeTab === 'Customer' 
-                    ? 'bg-blue-600 text-white shadow-md' 
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                Customer
-              </button>
-              <button
-                onClick={() => setActiveTab('Employee')}
-                className={`flex-1 py-2.5 text-[15px] font-bold rounded-xl transition-all duration-300 ${
-                  activeTab === 'Employee' 
-                    ? 'bg-blue-600 text-white shadow-md' 
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                Employee
-              </button>
-              <button
-                onClick={() => setActiveTab('Admin')}
-                className={`flex-1 py-2.5 text-[15px] font-bold rounded-xl transition-all duration-300 ${
-                  activeTab === 'Admin' 
-                    ? 'bg-blue-600 text-white shadow-md' 
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                Admin
-              </button>
-            </div>
-
-            <h2 className="text-[22px] font-bold text-center text-gray-900 mb-6">
-              {activeTab === 'Customer' ? 'Customer Login' : activeTab === 'Employee' ? 'Employee Login' : 'Admin Portal'}
-            </h2>
-
-            {/* Form */}
-            <form onSubmit={handleLogin} className="space-y-4">
-              
-              {/* Mobile Number Input */}
-              <div className="flex items-center bg-[#f4f7fb] border border-gray-200 rounded-xl px-4 py-3.5 focus-within:border-blue-500 focus-within:bg-white transition-colors shadow-sm">
-                <Phone size={18} className="text-blue-500 mr-3 shrink-0" />
-                <input 
-                  type="tel" 
-                  required
-                  placeholder="Mobile Number" 
-                  className="w-full bg-transparent outline-none text-gray-800 placeholder-gray-500 text-[15px] font-medium"
-                  value={formData.mobile}
-                  onChange={(e) => setFormData({...formData, mobile: e.target.value})}
-                />
+          {/* Bottom stats */}
+          <div className="flex items-center gap-8">
+            {[['10+', 'Years Experience'], ['500+', 'Projects Done'], ['100%', 'Quality Assured']].map(([val, label]) => (
+              <div key={label}>
+                <p className="text-white font-black text-[22px] leading-none">{val}</p>
+                <p className="text-blue-200 text-[11px] font-bold uppercase tracking-wide mt-0.5">{label}</p>
               </div>
-
-              {/* Password Input */}
-              <div className="flex items-center bg-[#f4f7fb] border border-gray-200 rounded-xl px-4 py-3.5 focus-within:border-blue-500 focus-within:bg-white transition-colors shadow-sm">
-                <Lock size={18} className="text-blue-500 mr-3 shrink-0" />
-                <input 
-                  type={showPassword ? "text" : "password"} 
-                  required
-                  placeholder="Password" 
-                  className="w-full bg-transparent outline-none text-gray-800 placeholder-gray-500 text-[15px] font-medium"
-                  value={formData.password}
-                  onChange={(e) => setFormData({...formData, password: e.target.value})}
-                />
-                <button 
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="text-gray-400 hover:text-gray-600 ml-2"
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-
-              {/* Remember Me & Forgot Password */}
-              <div className="flex items-center justify-between pt-1 pb-2">
-                <label className="flex items-center cursor-pointer group">
-                  <div className="relative flex items-center justify-center w-5 h-5 mr-2">
-                    <input 
-                      type="checkbox" 
-                      className="peer appearance-none w-5 h-5 border-2 border-blue-500 rounded-md checked:bg-blue-500 transition-colors cursor-pointer"
-                      checked={formData.rememberMe}
-                      onChange={(e) => setFormData({...formData, rememberMe: e.target.checked})}
-                    />
-                    <svg className="absolute w-3 h-3 text-white pointer-events-none opacity-0 peer-checked:opacity-100" viewBox="0 0 14 10" fill="none">
-                      <path d="M1 5L4.5 8.5L13 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
-                  </div>
-                  <span className="text-[14px] font-medium text-gray-600 group-hover:text-gray-800 transition-colors">Remember Me</span>
-                </label>
-
-                <button 
-                  type="button"
-                  onClick={() => alert("Forgot Password - Coming Soon!")}
-                  className="text-[14px] font-medium text-blue-600 hover:text-blue-700 transition-colors"
-                >
-                  Forgot Password?
-                </button>
-              </div>
-
-              {/* Login Button */}
-              <button 
-                type="submit"
-                className="w-full bg-[#1877f2] hover:bg-blue-700 text-white font-bold rounded-xl h-[52px] flex items-center justify-center shadow-lg shadow-blue-500/30 transition-all active:scale-[0.98] uppercase tracking-wide text-[16px] mt-2"
-              >
-                {activeTab === 'Admin' ? 'Admin Login' : activeTab === 'Employee' ? 'Employee Login' : 'Login'}
-              </button>
-
-            </form>
-          </motion.div>
+            ))}
+          </div>
         </div>
       </div>
-    </>
+
+      {/* ── RIGHT: Login Form Panel ── */}
+      <div className="flex-1 flex flex-col items-center justify-center px-6 py-10 sm:px-10 lg:px-16 bg-white relative">
+
+        {/* Mobile brand */}
+        <div className="lg:hidden flex items-center gap-3 mb-10">
+          <div>
+            <p className="text-slate-800 font-black text-[16px] tracking-tight leading-none">MANOJ STEELS</p>
+            <p className="text-blue-500 text-[10px] font-bold uppercase tracking-widest">Premium Steel Solutions</p>
+          </div>
+        </div>
+
+        {/* Decorative top-right blob */}
+        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50 rounded-full -translate-y-1/2 translate-x-1/2 pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-40 h-40 bg-slate-50 rounded-full translate-y-1/2 -translate-x-1/2 pointer-events-none" />
+
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: 'easeOut' }}
+          className="w-full max-w-md relative z-10"
+        >
+          <div className="bg-white rounded-[24px] border-2 border-blue-200 shadow-lg shadow-blue-100/50 p-8 sm:p-10">
+            {/* Heading */}
+            <div className="mb-10">
+              <h1 className="text-[32px] font-black text-slate-900 tracking-tight leading-tight mb-2">
+                Welcome Back
+              </h1>
+              <p className="text-slate-400 text-[14px] font-medium">
+                Sign in to your account to continue
+              </p>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleLogin} className="space-y-5">
+
+              {/* Phone */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">
+                  Phone Number
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-blue-400">
+                    <Phone size={18} />
+                  </div>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Enter your phone number"
+                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border-2 border-slate-200 rounded-2xl outline-none text-slate-800 font-semibold placeholder-slate-300 focus:border-blue-500 focus:bg-white focus:shadow-[0_0_0_4px_rgba(59,130,246,0.1)] transition-all text-[15px]"
+                    value={formData.mobile}
+                    onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {/* Password */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">
+                  Password
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-blue-400">
+                    <Lock size={18} />
+                  </div>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    placeholder="Enter your password"
+                    className="w-full pl-12 pr-12 py-4 bg-slate-50 border-2 border-slate-200 rounded-2xl outline-none text-slate-800 font-semibold placeholder-slate-300 focus:border-blue-500 focus:bg-white focus:shadow-[0_0_0_4px_rgba(59,130,246,0.1)] transition-all text-[15px]"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-blue-600 transition-colors"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Submit */}
+              <motion.button
+                type="submit"
+                disabled={loading}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                className="w-full mt-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-70 disabled:cursor-wait text-white font-black rounded-2xl h-[56px] flex items-center justify-center gap-2 shadow-lg shadow-blue-500/25 transition-all text-[15px] tracking-wide"
+              >
+                {loading ? (
+                  <><Loader2 size={20} className="animate-spin" /> Signing in...</>
+                ) : (
+                  <><span>Sign In</span><ChevronRight size={18} /></>
+                )}
+              </motion.button>
+            </form>
+
+          </div>{/* end border card */}
+
+          {/* Back to home */}
+          <div className="mt-6 text-center">
+            <button
+              onClick={() => navigate('/')}
+              className="text-slate-400 hover:text-blue-600 text-[13px] font-semibold transition-colors"
+            >
+              ← Back to Home
+            </button>
+          </div>
+        </motion.div>
+
+        {/* Bottom copyright */}
+        <p className="absolute bottom-5 text-slate-300 text-[11px] font-medium">
+          © {new Date().getFullYear()} Manoj Steels. All rights reserved.
+        </p>
+      </div>
+    </div>
   );
 };
 
 export default Login;
-
-
-
-
-

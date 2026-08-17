@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -6,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import ProductCard from '../components/common/ProductCard';
 import { CATEGORIES, PRODUCTS, BRANDS } from '../utils/mockData';
-import { fetchProducts, addProduct, deleteProduct } from '../utils/api';
+import { fetchProducts, addProduct, deleteProduct, fetchCategories } from '../utils/api';
 
 
 const CategoryDetail = () => {
@@ -20,7 +21,10 @@ const CategoryDetail = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [localProducts, setLocalProducts] = useState(() => {
     const saved = localStorage.getItem('manoj_products');
-    return saved ? JSON.parse(saved) : PRODUCTS;
+    if (saved) {
+      try { return JSON.parse(saved); } catch(e) {}
+    }
+    return [];
   });
   const [showAddModal, setShowAddModal] = useState(false);
   const [productToDelete, setProductToDelete] = useState(null);
@@ -30,13 +34,20 @@ const CategoryDetail = () => {
   useEffect(() => {
     const loadProducts = async () => {
       setIsLoading(true);
-      const savedCats = localStorage.getItem('manoj_categories');
-      const currentCategories = savedCats ? JSON.parse(savedCats) : CATEGORIES;
+      const apiCats = await fetchCategories();
+      const currentCategories = apiCats && apiCats.length > 0 ? apiCats : [];
       const currentCat = currentCategories.find(c => c.id === id);
 
-      // Always start with what is in localStorage (includes admin-added products)
+      // Start with what is in localStorage if possible, else empty
       const savedProducts = localStorage.getItem('manoj_products');
-      let baseProducts = savedProducts ? JSON.parse(savedProducts) : [...PRODUCTS];
+      let baseProducts = [];
+      if (savedProducts) {
+        try { baseProducts = JSON.parse(savedProducts); } catch(e) {}
+      }
+
+      // Filter out permanently deleted products
+      const deletedIds = JSON.parse(localStorage.getItem('manoj_deleted_products') || '[]');
+      baseProducts = baseProducts.filter(p => !deletedIds.includes(String(p.id)));
 
       const apiProducts = await fetchProducts();
       if (apiProducts && apiProducts.length > 0) {
@@ -51,10 +62,10 @@ const CategoryDetail = () => {
           description: p.description || ''
         }));
 
-        // Merge: keep base (admin+mock) products, add API ones that don't already exist
-        const existingIds = new Set(baseProducts.map(p => p.id.toString()));
-        const newFromApi = mappedProducts.filter(p => !existingIds.has(p.id));
-        baseProducts = [...baseProducts, ...newFromApi];
+        baseProducts = mappedProducts;
+      } else if (apiProducts && apiProducts.length === 0) {
+        // If API explicitly returns an empty array, we clear the local base products
+        baseProducts = [];
       }
 
       // Save merged list back so future loads are consistent
@@ -94,10 +105,13 @@ const CategoryDetail = () => {
   }, [localBrands]);
 
   useEffect(() => {
-    const savedCats = localStorage.getItem('manoj_categories');
-    const currentCategories = savedCats ? JSON.parse(savedCats) : CATEGORIES;
-    const category = currentCategories.find(c => c.id === id);
-    setActiveCategory(category);
+    const fetchAndSetCategory = async () => {
+      const apiCats = await fetchCategories();
+      const currentCategories = apiCats && apiCats.length > 0 ? apiCats : [];
+      const category = currentCategories.find(c => c.id.toString() === id.toString());
+      setActiveCategory(category);
+    };
+    fetchAndSetCategory();
     
     // Auto-scroll to top/hero on mount
     window.scrollTo({
@@ -228,10 +242,10 @@ const CategoryDetail = () => {
           description: ''
         });
       } else {
-        alert("Failed to add product to backend. Please check if the endpoint is running and accepts this data format.");
+        toast.error();
       }
     } catch (error) {
-      alert("Error adding product: " + error.message);
+      toast.error();
     } finally {
       setIsLoading(false);
     }
@@ -252,7 +266,14 @@ const CategoryDetail = () => {
     // Ignore backend deletion errors for mock dummy products
     await deleteProduct(productToDelete).catch(() => {});
     
-    setLocalProducts(localProducts.filter(p => p.id !== productToDelete));
+    const deletedIds = JSON.parse(localStorage.getItem('manoj_deleted_products') || '[]');
+    deletedIds.push(String(productToDelete));
+    localStorage.setItem('manoj_deleted_products', JSON.stringify([...new Set(deletedIds)]));
+
+    const updatedList = localProducts.filter(p => String(p.id) !== String(productToDelete));
+    setLocalProducts(updatedList);
+    localStorage.setItem('manoj_products', JSON.stringify(updatedList));
+
     setShowSuccessToast(true);
     setTimeout(() => setShowSuccessToast(false), 3000);
     
@@ -599,4 +620,5 @@ const CategoryDetail = () => {
 
 
 export default CategoryDetail;
+
 

@@ -4,10 +4,12 @@ import {
   Package, User, Phone, Trash2, CheckCircle,
   CreditCard, Banknote, FileText, IndianRupee,
   ShoppingBag, TrendingUp, Edit2, Check, X, Calendar, ChevronLeft,
-  MessageCircle, Share2
+  MessageCircle, Share2, AlertTriangle, Plus
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import logo from '../assets/logo.jpeg';
+import toast from 'react-hot-toast';
+import html2canvas from 'html2canvas';
 
 const Orders = () => {
   const navigate = useNavigate();
@@ -15,7 +17,12 @@ const Orders = () => {
   const [editingPrice, setEditingPrice] = useState({});
   const [showBill, setShowBill] = useState(null);
   const [showHistoryBasket, setShowHistoryBasket] = useState(false);
-  const [activeFilter, setActiveFilter] = useState('today'); // 'today', 'yesterday', 'lastweek', 'complete'
+  const [activeFilter, setActiveFilter] = useState('today'); // 'today', 'pending', 'complete', 'date'
+  const [selectedDate, setSelectedDate] = useState('');
+  const [clearMonth, setClearMonth] = useState(''); // 'YYYY-MM' format
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
 
   let empNameFallback = '';
   let empRoleFallback = 'Employee';
@@ -29,9 +36,12 @@ const Orders = () => {
     if (storedRole && storedRole !== 'undefined') {
       empRoleFallback = storedRole;
     }
-  } catch (e) {}
+  } catch (e) { }
   const [focusedOrderId, setFocusedOrderId] = useState(null);
-  
+  const [paidAmount, setPaidAmount] = useState('');
+  const [showWhatsappInput, setShowWhatsappInput] = useState(false);
+  const [isCapturing, setIsCapturing] = useState(false);
+
   // State for the Receipt Modal
   const [billConfig, setBillConfig] = useState({
     businessName: 'MANOJ STEELS',
@@ -44,8 +54,54 @@ const Orders = () => {
     balanceAmount: ''
   });
 
+  const handleDirectPrint = async (bill) => {
+    const printContent = document.getElementById('receipt-capture-area');
+    if (!printContent) {
+      window.print();
+      return;
+    }
+    const printFrame = document.createElement('iframe');
+    printFrame.style.position = 'absolute';
+    printFrame.style.top = '-10000px';
+    document.body.appendChild(printFrame);
+
+    const doc = printFrame.contentWindow.document;
+    doc.open();
+    doc.write(`
+      <html>
+        <head>
+          <title>Receipt</title>
+          <script src="https://cdn.tailwindcss.com"></script>
+          <style>
+            @media print {
+              body { width: 100%; margin: 0; padding: 0; font-family: sans-serif; color: black; background: white; }
+              * { -webkit-print-color-adjust: exact !important; color-adjust: exact !important; }
+              .print\\:hidden { display: none !important; }
+            }
+          </style>
+        </head>
+        <body>
+          <div style="width: 100%; max-width: 80mm; margin: 0 auto;">
+            ${printContent.innerHTML}
+          </div>
+          <script>
+            setTimeout(() => {
+              window.print();
+              setTimeout(() => {
+                window.parent.document.body.removeChild(window.frameElement);
+              }, 500);
+            }, 500);
+          </script>
+        </body>
+      </html>
+    `);
+    doc.close();
+  };
+
   const handleBillOpen = (order) => {
     setShowBill(order);
+    setPaidAmount('');
+    setShowWhatsappInput(false);
     setBillConfig(prev => ({
       ...prev,
       whatsappNumber: order.contactNumber || prev.whatsappNumber,
@@ -55,135 +111,152 @@ const Orders = () => {
     }));
   };
 
-  const handleShareWhatsapp = () => {
+  const handleShareWhatsapp = async () => {
     if (!billConfig.whatsappNumber) {
-      alert('Please enter a WhatsApp number');
+      toast.error('Please enter a WhatsApp number');
       return;
     }
-    const msg = `🔔 *Payment Reminder* 🔔
 
-Hello *${billConfig.customerName || 'Customer'}* 👋
+    try {
+      const element = document.getElementById('receipt-capture-area');
+      if (element) {
+        toast.loading('Generating image...', { id: 'whatsappShare' });
+        setIsCapturing(true);
+        // Wait for React to re-render with plain text (no input boxes)
+        await new Promise(r => setTimeout(r, 100));
+        const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+        setIsCapturing(false);
+        canvas.toBlob(async (blob) => {
+          if (!blob) {
+            toast.error('Failed to generate image.', { id: 'whatsappShare' });
+            return;
+          }
+          try {
+            await navigator.clipboard.write([
+              new ClipboardItem({ 'image/png': blob })
+            ]);
+            toast.success('Bill copied! Paste it in WhatsApp.', { id: 'whatsappShare' });
+            const url = `https://wa.me/91${billConfig.whatsappNumber.replace(/\D/g, '')}`;
+            window.location.href = url;
+          } catch (err) {
+            console.error('Clipboard copy failed:', err);
+            toast.error('Failed to copy image to clipboard. (Clipboard API might be blocked)', { id: 'whatsappShare' });
+          }
+        }, 'image/png', 1.0);
+      } else {
+        toast.error('Could not capture receipt.');
+      }
+    } catch (e) {
+      console.error('html2canvas error:', e);
+      setIsCapturing(false);
+      toast.error('Failed to generate receipt image.');
+    }
 
-This is a gentle reminder regarding your pending payment.
-
-💰 *Balance Due Amount:* ₹*${Number(billConfig.balanceAmount || 0).toLocaleString()}*
-📅 *Due Date:* ${billConfig.dueDate || 'N/A'}
-
-Kindly make the payment at your earliest convenience to avoid delays.
-
-📲 *Google Pay:* *8124488447*
-
-Thank you for your support 🙏
-
-━━━━━━━━━━━━━━
-🏢 *${billConfig.businessName}*`;
-    
-    const url = `https://wa.me/91${billConfig.whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank');
+    setShowWhatsappInput(false);
   };
 
   useEffect(() => {
     const load = async () => {
       try {
-        const response = await fetch('https://api.codingboss.in/inventory/orders/', {
+        const response = await fetch('https://refined-alone-causing.ngrok-free.dev/inventory/orders/', {
           headers: { 'ngrok-skip-browser-warning': 'true' }
         });
         if (response.ok) {
           const data = await response.json();
-          const deletedOrderIds = JSON.parse(localStorage.getItem('manoj_deleted_orders') || '[]');
-          
-          const fetchedOrders = (Array.isArray(data) ? data : (data.orders || data.results || []))
-            .filter(o => !deletedOrderIds.includes(String(o.id)) && !deletedOrderIds.includes(String(o.order_id)) && !deletedOrderIds.includes(String(o.token)));
-          
-          let formattedOrders = fetchedOrders.map(o => ({
-            ...o,
-            dbId: o.id, // Keep the primary key for API calls
-            id: o.order_id || o.token || o.id,
-            date: o.date || o.created_at || new Date().toISOString(),
-            employeeName: o.employeeName || o.employee_name,
-            employeeRole: o.employeeRole || o.employee_role,
-            partyName: o.partyName || o.customer_name || o.name || 'Unknown',
-            contactNumber: o.customer_phone || o.contactNumber || o.phone || o.phone_number || '',
-            deliveryLocation: o.deliveryLocation || o.deliveryAddress || o.address || '',
-            status: o.status || o.order_status || 'Pending',
-            totalAmount: parseFloat(o.totalAmount || o.total_amount || o.total_price || 0),
-            paymentType: o.paymentType || o.payment_type || 'Cash',
-            items: (o.items || o.order_items || []).map(i => ({
-              ...i,
-              dbItemId: i.id, // Keep the raw integer primary key safe!
-              id: i.id || i.product_id || i.productId,
-              name: i.name || i.product_name || i.productName || 'Product',
-              brand: i.brand || i.brand_name || i.brandName || '',
-              quantity: parseInt(i.quantity || i.qty || 1, 10),
-              unitPrice: parseFloat(i.unitPrice || i.unit_price || i.price || 0),
-              totalPrice: parseFloat(i.totalPrice || i.total_price || 0)
-            }))
-          }));
-          
+
+          const fetchedOrders = (Array.isArray(data) ? data : (data.orders || data.results || []));
+
+          let savedProducts = [];
+          try { savedProducts = JSON.parse(localStorage.getItem('manoj_products') || '[]'); } catch (e) { }
+
+          let formattedOrders = fetchedOrders.map(o => {
+            let finalPartyName = o.partyName || o.customer_name || o.name || 'Unknown';
+            let parsedEmployeeName = '';
+            let parsedEmployeeRole = '';
+            let parsedPhone = '';
+
+            if (finalPartyName.includes('||')) {
+              const parts = finalPartyName.split('||');
+              finalPartyName = parts[0];
+              if (parts.length >= 5) {
+                parsedPhone = parts[2] || '';
+                parsedEmployeeRole = parts[3] || '';
+                parsedEmployeeName = parts[4] || '';
+              } else {
+                parsedEmployeeName = parts[2] || '';
+                parsedEmployeeRole = parts[3] || '';
+              }
+            }
+
+            let finalPhone = o.customer_phone || o.contactNumber || o.phone || o.phone_number || '';
+            if (!finalPhone && parsedPhone && parsedPhone !== parsedEmployeeName) finalPhone = parsedPhone;
+            if (finalPhone === '1234567890') finalPhone = '';
+
+            return {
+              ...o,
+              dbId: o.id, // Keep the primary key for API calls
+              id: o.order_id || o.token || o.id,
+              date: o.date || o.created_at || new Date().toISOString(),
+              employeeName: o.employeeName || o.employee_name || parsedEmployeeName || finalPartyName,
+              employeeRole: o.employeeRole || o.employee_role || parsedEmployeeRole || 'Customer',
+              partyName: finalPartyName,
+              contactNumber: finalPhone,
+              deliveryLocation: o.deliveryLocation || o.deliveryAddress || o.address || '',
+              status: o.status || o.order_status || 'Pending',
+              totalAmount: parseFloat(o.totalAmount || o.total_amount || o.total_price || 0),
+              paymentType: o.paymentType || o.payment_type || 'Cash',
+              items: (o.items || o.order_items || []).map(i => {
+                const pId = String(i.product || i.product_id || i.productId || i.id);
+                const matchingProduct = savedProducts.find(p => String(p.id) === pId);
+                const finalName = i.name || i.product_name || i.productName || matchingProduct?.name || 'Product';
+                const finalBrand = i.tmt_brand || i.brand || i.brand_name || i.brandName || matchingProduct?.brand || '';
+
+                return {
+                  ...i,
+                  dbItemId: i.id, // Keep the raw integer primary key safe!
+                  id: pId,
+                  name: finalName,
+                  brand: finalBrand,
+                  size: i.size || '',
+                  weight: parseFloat(i.weight || 0),
+                  tmt_brand: i.tmt_brand || '',
+                  quantity: parseInt(i.quantity || i.qty || 1, 10),
+                  unitPrice: parseFloat(i.unitPrice || i.unit_price || i.price || 0),
+                  totalPrice: parseFloat(i.totalPrice || i.total_price || 0)
+                };
+              })
+            };
+          });
+
+          // Graceful read-only fallback: recover missing names or missing items for orders from localStorage
           try {
             const localOrders = JSON.parse(localStorage.getItem('manoj_orders') || '[]');
-            
             formattedOrders = formattedOrders.map(apiOrder => {
-              const match = localOrders.find(l => 
-                l.id === apiOrder.id || 
-                (l.partyName === apiOrder.partyName && 
-                 l.contactNumber === apiOrder.contactNumber &&
-                 Math.abs(new Date(l.date) - new Date(apiOrder.date)) < 120000) // 2 minutes
-              );
-              if (match) {
-                return {
-                  ...apiOrder,
-                  id: match.id || apiOrder.id, // Prefer local ID to deduplicate
-                  employeeName: match.employeeName || apiOrder.employeeName,
-                  employeeRole: match.employeeRole || apiOrder.employeeRole,
-                  partyName: match.partyName || apiOrder.partyName,
-                  contactNumber: match.contactNumber || apiOrder.contactNumber,
-                  items: match.items && match.items.length > 0 
-                    ? match.items.map((mItem, index) => {
-                        const apiItem = apiOrder.items.find(ai => 
-                          (ai.product_id && mItem.product_id && ai.product_id === mItem.product_id) || 
-                          (ai.id && mItem.id && String(ai.id) === String(mItem.id)) ||
-                          (ai.name && mItem.name && ai.name === mItem.name)
-                        ) || apiOrder.items[index]; // Fallback to index matching!
-                        return {
-                          ...apiItem,
-                          name: mItem.name || apiItem?.name || 'Product',
-                          brand: mItem.brand || apiItem?.brand || '',
-                          unitPrice: apiItem?.unitPrice || mItem.unitPrice || 0,
-                          price: apiItem?.price || mItem.price || 0,
-                          totalPrice: apiItem?.totalPrice || mItem.totalPrice || 0,
-                          dbItemId: apiItem?.dbItemId || mItem.dbItemId || undefined
-                        };
-                      })
-                    : apiOrder.items
-                };
+              const match = localOrders.find(l => String(l.id) === String(apiOrder.id));
+              if (match && match.items && match.items.length > 0) {
+                return { ...apiOrder, items: match.items, totalAmount: match.totalAmount || apiOrder.totalAmount };
               }
               return apiOrder;
             });
-
-            const apiSignatures = new Set(formattedOrders.map(o => o.id));
-            const remainingLocal = localOrders.filter(l => !apiSignatures.has(l.id));
-
-            setOrders([...formattedOrders, ...remainingLocal].sort((a,b) => new Date(b.date) - new Date(a.date)));
           } catch (e) {
-            console.error('Error merging local orders:', e);
-            setOrders(formattedOrders);
+            console.error('Failed to parse local fallback for old orders:', e);
           }
+
+          setOrders(formattedOrders.sort((a, b) => new Date(b.date) - new Date(a.date)));
         } else {
-          setOrders(JSON.parse(localStorage.getItem('manoj_orders') || '[]'));
+          console.error('Failed to fetch orders from server. Status:', response.status);
         }
       } catch (err) {
         console.error('Failed to fetch orders:', err);
-        setOrders(JSON.parse(localStorage.getItem('manoj_orders') || '[]'));
       }
     };
     load();
-    // optionally could poll or just fetch once
+    const interval = setInterval(load, 10000);
+    return () => clearInterval(interval);
   }, []);
 
   const saveOrders = (updated) => {
     setOrders(updated);
-    localStorage.setItem('manoj_orders', JSON.stringify(updated));
   };
 
   const today = new Date().toDateString();
@@ -246,9 +319,9 @@ Thank you for your support 🙏
     if (changed) {
       const newTotal = newItems.reduce((s, i) => s + (i.totalPrice || 0), 0);
       updatedOrder = { ...updatedOrder, items: newItems, totalAmount: newTotal };
-      
+
       try {
-        const response = await fetch('https://api.codingboss.in/inventory/fix-order-prices/', {
+        const response = await fetch('https://refined-alone-causing.ngrok-free.dev/inventory/fix-order-prices/', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -282,11 +355,11 @@ Thank you for your support 🙏
 
       } catch (err) {
         console.error('Error saving prices:', err);
-        alert('Failed to save prices. Please try again.');
+        toast.error();
         return; // Early return to keep editing state open so user can retry
       }
     }
-    
+
     setEditingPrice(prev => {
       const newState = { ...prev };
       newItems.forEach((_, idx) => {
@@ -309,7 +382,7 @@ Thank you for your support 🙏
     const dbId = orderToComplete?.dbId || orderId;
 
     try {
-      const response = await fetch('https://api.codingboss.in/inventory/complete-order/', {
+      const response = await fetch('https://refined-alone-causing.ngrok-free.dev/inventory/complete-order/', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -326,60 +399,138 @@ Thank you for your support 🙏
   };
 
   const handleDelete = async (orderId) => {
-    if (!window.confirm('Delete this order?')) return;
-    
-    const orderToDelete = orders.find(o => o.id === orderId);
-    const deleteId = orderToDelete?.dbId || orderId;
+    toast((t) => (
+      <div className="flex flex-col gap-3 p-1">
+        <div className="font-bold text-gray-800 flex items-center gap-2">
+          <Trash2 className="text-red-500" size={18} />
+          Delete Order?
+        </div>
+        <div className="text-sm text-gray-600 mb-2">Are you sure you want to delete this order?</div>
+        <div className="flex gap-2 justify-end mt-1">
+          <button
+            className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-bold text-gray-700 transition-colors"
+            onClick={() => toast.dismiss(t.id)}
+          >
+            Cancel
+          </button>
+          <button
+            className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-bold shadow-sm transition-colors"
+            onClick={async () => {
+              toast.dismiss(t.id);
+              const orderToDelete = orders.find(o => o.id === orderId);
+              if (!orderToDelete) return;
 
-    const deletedIds = JSON.parse(localStorage.getItem('manoj_deleted_orders') || '[]');
-    deletedIds.push(String(orderId));
-    if (orderToDelete?.dbId) deletedIds.push(String(orderToDelete.dbId));
-    if (orderToDelete?.token) deletedIds.push(String(orderToDelete.token));
-    localStorage.setItem('manoj_deleted_orders', JSON.stringify([...new Set(deletedIds)]));
+              let deleteId = orderToDelete.dbId || orderId;
+              if (typeof deleteId === 'string' && deleteId.startsWith('MS')) {
+                const parsed = parseInt(deleteId.replace('MS', ''), 10);
+                if (!isNaN(parsed)) deleteId = parsed;
+              }
 
-    const updated = orders.filter(o => o.id !== orderId);
-    saveOrders(updated);
+              try {
+                const response = await fetch(`https://refined-alone-causing.ngrok-free.dev/inventory/delete_order/`, {
+                  method: 'DELETE',
+                  headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ order_id: parseInt(deleteId, 10) || deleteId })
+                });
 
-    try {
-      await fetch(`https://api.codingboss.in/inventory/orders/${deleteId}/`, {
-        method: 'DELETE',
-        headers: { 'ngrok-skip-browser-warning': 'true' }
-      });
-    } catch (err) {
-      console.error('Failed to delete order from API:', err);
-    }
+                if (response.ok || response.status === 404) {
+                  const updated = orders.filter(o => o.id !== orderId);
+                  saveOrders(updated);
+                  toast.success('Order deleted successfully');
+                } else {
+                  const data = await response.json().catch(() => ({}));
+                  toast.error('Failed to delete order on server: ' + (data.message || data.error || 'Unknown error'));
+                }
+              } catch (err) {
+                console.error('API delete error:', err);
+                toast.error('Network error while deleting order.');
+              }
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    ), { duration: Infinity });
   };
 
+  const handleClearMonth = async () => {
+    if (!clearMonth) return;
+    const [year, month] = clearMonth.split('-').map(Number);
+    const monthOrders = orders.filter(o => {
+      const d = new Date(o.date);
+      return d.getFullYear() === year && d.getMonth() + 1 === month;
+    });
+    if (monthOrders.length === 0) { setShowClearModal(false); return; }
+    setIsClearing(true);
+    let deletedCount = 0;
+    for (const order of monthOrders) {
+      let deleteId = order.dbId || order.id;
+      if (typeof deleteId === 'string' && deleteId.startsWith('MS')) {
+        const parsed = parseInt(deleteId.replace('MS', ''), 10);
+        if (!isNaN(parsed)) deleteId = parsed;
+      }
+      try {
+        await fetch('https://refined-alone-causing.ngrok-free.dev/inventory/delete_order/', {
+          method: 'DELETE',
+          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order_id: parseInt(deleteId, 10) || deleteId })
+        });
+        deletedCount++;
+      } catch (e) {
+        console.error('Failed to delete order:', order.id, e);
+      }
+    }
+    setOrders(prev => prev.filter(o => {
+      const d = new Date(o.date);
+      return !(d.getFullYear() === year && d.getMonth() + 1 === month);
+    }));
+    setIsClearing(false);
+    setShowClearModal(false);
+    setClearMonth('');
+  };
 
+  const clearMonthOrders = clearMonth ? (() => {
+    const [y, m] = clearMonth.split('-').map(Number);
+    return orders.filter(o => {
+      const d = new Date(o.date);
+      return d.getFullYear() === y && d.getMonth() + 1 === m;
+    });
+  })() : [];
 
   const completedOrders = orders.filter(o => o.status === 'Completed').sort((a, b) => new Date(b.date) - new Date(a.date));
-  const pendingOrders = [...orders].filter(o => o.status !== 'Completed').sort((a, b) => new Date(a.date) - new Date(b.date));
+  const pendingOrders = [...orders].filter(o => o.status !== 'Completed').sort((a, b) => new Date(b.date) - new Date(a.date));
 
   const todayDate = new Date();
-  todayDate.setHours(0,0,0,0);
+  todayDate.setHours(0, 0, 0, 0);
   const yesterdayDate = new Date(todayDate);
   yesterdayDate.setDate(yesterdayDate.getDate() - 1);
 
   const filterOrder = (o, filterId) => {
     const orderDate = new Date(o.date);
-    orderDate.setHours(0,0,0,0);
-    
+    orderDate.setHours(0, 0, 0, 0);
+
     if (filterId === 'today') {
       return orderDate.getTime() === todayDate.getTime();
-    } else if (filterId === 'yesterday') {
-      return orderDate.getTime() === yesterdayDate.getTime();
-    } else if (filterId === 'lastweek') {
-      return orderDate.getTime() < yesterdayDate.getTime();
+    } else if (filterId === 'date' && selectedDate) {
+      const picked = new Date(selectedDate);
+      picked.setHours(0, 0, 0, 0);
+      return orderDate.getTime() === picked.getTime();
+    } else if (filterId === 'pending') {
+      return true;
     }
     return true;
   };
 
   const displayOrders = (() => {
     if (activeFilter === 'complete') return completedOrders;
+    if (activeFilter === 'date' && selectedDate) {
+      return [...orders].filter(o => filterOrder(o, 'date')).sort((a, b) => new Date(b.date) - new Date(a.date));
+    }
     return pendingOrders.filter(o => filterOrder(o, activeFilter));
   })();
 
-  const currentOrder = focusedOrderId 
+  const currentOrder = focusedOrderId
     ? displayOrders.find(o => o.id === focusedOrderId) || displayOrders[0]
     : displayOrders[0];
 
@@ -387,6 +538,57 @@ Thank you for your support 🙏
 
   return (
     <div className="bg-slate-50 min-h-screen pb-20 pt-[72px] relative overflow-hidden">
+
+      {/* ── Clear Month Confirmation Modal ── */}
+      <AnimatePresence>
+        {showClearModal && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 24 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0, y: 24 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+              className="bg-white rounded-[28px] shadow-2xl w-full max-w-[340px] overflow-hidden"
+            >
+              <div className="bg-red-50 px-6 pt-8 pb-5 flex flex-col items-center text-center">
+                <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mb-4">
+                  <AlertTriangle size={32} className="text-red-500" />
+                </div>
+                <h3 className="text-xl font-black text-slate-800 tracking-tight">Clear Month Orders?</h3>
+                <p className="text-sm text-slate-500 font-medium mt-2 leading-relaxed">
+                  You are about to permanently delete
+                  <span className="font-black text-red-600"> {clearMonthOrders.length} order{clearMonthOrders.length !== 1 ? 's' : ''} </span>
+                  from <span className="font-black text-slate-700">{clearMonth ? new Date(clearMonth + '-01').toLocaleString('en-IN', { month: 'long', year: 'numeric' }) : ''}</span>.
+                  <br />This action <span className="font-black text-red-600">cannot be undone</span>.
+                </p>
+              </div>
+              <div className="flex gap-3 p-5">
+                <button
+                  onClick={() => setShowClearModal(false)}
+                  disabled={isClearing}
+                  className="flex-1 py-3 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors text-[14px] disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleClearMonth}
+                  disabled={isClearing}
+                  className="flex-1 py-3 rounded-xl font-bold text-white bg-red-500 hover:bg-red-600 transition-colors text-[14px] flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {isClearing ? (
+                    <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Deleting...</>
+                  ) : (
+                    <><Trash2 size={15} /> Yes, Delete All</>
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* ── Header Area ── */}
       <div className="px-4 md:px-6 pt-6 pb-4 w-full">
 
@@ -438,57 +640,90 @@ Thank you for your support 🙏
         </div>
 
         {/* ── Filter Buttons ── */}
-        <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
+        <div className="flex items-center gap-2 overflow-x-auto pb-2 custom-scrollbar flex-wrap">
           {[
             { id: 'today', label: 'Today', count: pendingOrders.filter(o => filterOrder(o, 'today')).length },
-            { id: 'yesterday', label: 'Yesterday', count: pendingOrders.filter(o => filterOrder(o, 'yesterday')).length },
-            { id: 'lastweek', label: 'Last Week', count: pendingOrders.filter(o => filterOrder(o, 'lastweek')).length },
+            { id: 'pending', label: 'All Pending', count: pendingOrders.length },
             { id: 'complete', label: 'Complete', count: completedOrders.length }
           ].map(filter => (
             <button
               key={filter.id}
               onClick={() => setActiveFilter(filter.id)}
-              className={`group flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all shadow-sm ${
-                activeFilter === filter.id 
-                  ? 'bg-blue-600 text-white border border-blue-700' 
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:text-blue-600'
-              }`}
+              className={`group flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all shadow-sm ${activeFilter === filter.id
+                ? 'bg-blue-600 text-white border border-blue-700'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:text-blue-600'
+                }`}
             >
               <span>{filter.label}</span>
-              <span className={`flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-black transition-colors ${
-                activeFilter === filter.id 
-                  ? 'bg-white/20 text-white' 
-                  : 'bg-slate-100 text-slate-500 group-hover:bg-blue-50 group-hover:text-blue-600'
-              }`}>
+              <span className={`flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-black transition-colors ${activeFilter === filter.id
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-100 text-slate-500 group-hover:bg-blue-50 group-hover:text-blue-600'
+                }`}>
                 {filter.count}
               </span>
             </button>
           ))}
+
+          {/* Date Picker Filter */}
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border font-bold text-sm transition-all shadow-sm ${activeFilter === 'date'
+            ? 'bg-blue-600 border-blue-700'
+            : 'bg-white border-slate-200 hover:border-blue-300'
+            }`}>
+            <Calendar size={14} className={activeFilter === 'date' ? 'text-white' : 'text-blue-500'} />
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => {
+                setSelectedDate(e.target.value);
+                setActiveFilter('date');
+              }}
+              className={`bg-transparent outline-none text-sm font-bold cursor-pointer ${activeFilter === 'date' ? 'text-white' : 'text-slate-600'
+                }`}
+            />
+            {selectedDate && activeFilter === 'date' && (
+              <span className="bg-white/20 text-white text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap">
+                {[...orders].filter(o => filterOrder(o, 'date')).length} orders
+              </span>
+            )}
+          </div>
+
+          {/* Month-wise Clear All */}
+          <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-3 py-1.5">
+            <Trash2 size={14} className="text-red-500 shrink-0" />
+            <input
+              type="month"
+              value={clearMonth}
+              onChange={e => setClearMonth(e.target.value)}
+              className="bg-transparent outline-none text-sm font-bold cursor-pointer text-red-600"
+              title="Select month to clear all orders"
+            />
+            {clearMonth && (
+              <button
+                onClick={() => setShowClearModal(true)}
+                className="bg-red-500 hover:bg-red-600 text-white text-[10px] font-black px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Clear All ({clearMonthOrders.length})
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-4 mb-6 h-px bg-slate-200" />
 
-        {/* ── Auto-Scrolling Display ── */}
-        <div className="w-full max-w-full overflow-hidden min-h-[65vh] relative py-4">
+        {/* ── Static Token Display ── */}
+        <div className="w-full overflow-y-auto custom-scrollbar min-h-[65vh] relative py-4">
           {displayOrders.length === 0 ? (
-             <div className="flex flex-col items-center justify-center mt-12 text-slate-400 w-full max-w-xl mx-auto bg-white border-2 border-dashed border-slate-200 rounded-3xl p-12">
-               <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-4">
-                 <CheckCircle size={40} className="text-emerald-400" />
-               </div>
-               <h2 className="text-xl font-black text-slate-600">No Orders Found</h2>
-               <p className="mt-2 text-sm text-slate-400 text-center">There are no orders matching this filter.</p>
-             </div>
+            <div className="flex flex-col items-center justify-center mt-12 text-slate-400 w-full max-w-xl mx-auto bg-white border-2 border-dashed border-slate-200 rounded-3xl p-12">
+              <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-4">
+                <CheckCircle size={40} className="text-emerald-400" />
+              </div>
+              <h2 className="text-xl font-black text-slate-600">No Orders Found</h2>
+              <p className="mt-2 text-sm text-slate-400 text-center">There are no orders matching this filter.</p>
+            </div>
           ) : (
             <>
               <style>
                 {`
-                  @keyframes scroll-left {
-                    0% { transform: translateX(0); }
-                    100% { transform: translateX(-50%); }
-                  }
-                  .animate-scroll {
-                    animation: scroll-left 40s linear infinite;
-                  }
                   .custom-scrollbar::-webkit-scrollbar {
                     width: 4px;
                   }
@@ -502,7 +737,7 @@ Thank you for your support 🙏
                   }
                 `}
               </style>
-              
+
               {(() => {
                 const renderOrderCard = (order, index, groupIndex = 0) => {
                   const payType = order.paymentType || 'Cash';
@@ -511,166 +746,173 @@ Thank you for your support 🙏
                   return (
                     <div
                       key={key}
-                      className={`${activeFilter === 'complete' ? 'w-full' : 'w-[350px]'} shrink-0 bg-white rounded-[24px] shadow-sm border-2 border-blue-200 hover:border-blue-300 p-5 flex flex-col gap-3 relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-md`}
+                      className={`w-full bg-white rounded-3xl shadow-sm border-2 p-4 flex flex-col relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-md ${isCompleted ? 'border-emerald-400 bg-emerald-50/10 hover:border-emerald-500' : 'border-blue-500 hover:border-blue-600'
+                        }`}
+                      style={{ height: '340px' }}
                     >
-                            {/* Header */}
-                            <div className="flex justify-between items-start mt-1">
-                              <div className="flex flex-col">
-                                <span className="text-[9px] font-black uppercase text-blue-500 tracking-widest mb-1 flex items-center gap-1">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"/> ACTIVE ORDER
-                                </span>
-                                <span className="text-[18px] font-extrabold text-slate-800 leading-tight truncate max-w-[170px]">{order.partyName || 'Customer'}</span>
-                                <span className="text-[11px] font-semibold text-slate-600 mt-1 flex items-center gap-1.5">
-                                  <Phone size={11} className="text-slate-400"/> {order.contactNumber || '—'}
-                                </span>
-                              </div>
-                              <div className="flex flex-col items-end gap-2">
-                                <button onClick={() => handleDelete(order.id)} className="text-red-500 hover:text-red-600 transition-colors bg-red-50 p-1.5 rounded-lg hover:bg-red-100 shadow-sm">
-                                  <Trash2 size={13} />
-                                </button>
-                                <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 shadow-inner mt-1">
-                                  <button
-                                    onClick={() => handlePaymentType(order.id, 'Cash')}
-                                    className={`px-2 py-1 text-[9px] font-bold rounded-md transition-all ${
-                                      payType === 'Cash' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-700'
-                                    }`}
-                                  >
-                                    Cash
-                                  </button>
-                                  <button
-                                    onClick={() => handlePaymentType(order.id, 'Credit')}
-                                    className={`px-2 py-1 text-[9px] font-bold rounded-md transition-all ${
-                                      payType === 'Credit' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-700'
-                                    }`}
-                                  >
-                                    Credit
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-
-                            {order.deliveryLocation && (
-                              <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-600 mt-1 bg-blue-50 p-1.5 rounded-lg border border-blue-100">
-                                <MapPin size={12} className="text-blue-500 shrink-0" />
-                                <span className="truncate max-w-[260px] leading-snug">{order.deliveryLocation}</span>
-                              </div>
-                            )}
-
-                            <div className="h-px bg-slate-100 my-0.5" />
-
-                            {/* Items */}
-                            <div className="space-y-1.5 flex-1 min-h-[100px] max-h-[140px] overflow-y-auto pr-1 custom-scrollbar">
-                              <div className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1 sticky top-0 bg-white pb-1 z-10">Order Items ({order.items?.length || 0})</div>
-                              {(order.items || []).map((item, idx) => {
-                                const itemKey = `${order.id}_${idx}`;
-                                const isEditing = itemKey in editingPrice;
-                                const qty = item.quantity || item.qty || 1;
-
-                                return (
-                                  <div key={idx} className="text-[12px] font-bold text-slate-800 flex items-center justify-between bg-slate-50 border border-slate-100 p-1.5 rounded-xl hover:border-blue-200 transition-colors">
-                                    <div className="flex items-center gap-2 overflow-hidden">
-                                      <div className="w-5 h-5 shrink-0 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-500 shadow-sm text-[9px] font-black">
-                                        {idx + 1}
-                                      </div>
-                                      <div className="flex flex-col min-w-0">
-                                        <span className="text-[11px] leading-tight text-slate-900 truncate">{item.name || item.product_name || 'Product'}</span>
-                                        {(item.brand || item.brand_name) && <span className="text-[8px] font-bold text-blue-600 uppercase tracking-widest mt-0.5 truncate">{item.brand || item.brand_name}</span>}
-                                      </div>
-                                    </div>
-                                    <div className="flex items-center gap-2 shrink-0 ml-1">
-                                      <span className="shrink-0 text-slate-600 font-bold bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-sm text-[9px]">
-                                        {qty} {(item.name || '').toLowerCase().includes('cement') ? 'Bags' : 'Qty'}
-                                      </span>
-                                      {isEditing && !isCompleted ? (
-                                        <div className="flex items-center gap-1 shrink-0 bg-white p-0.5 rounded-lg border border-blue-300 shadow-sm">
-                                          <span className="text-slate-400 text-[9px] pl-1">₹</span>
-                                          <input
-                                            type="number"
-                                            className="w-10 text-[10px] px-0.5 py-0.5 bg-transparent outline-none font-black text-blue-700"
-                                            value={editingPrice[itemKey]}
-                                            onChange={e => handlePriceEdit(order.id, idx, e.target.value)}
-                                            onKeyDown={e => e.key === 'Enter' && handlePriceSave(order.id, idx)}
-                                          />
-                                          <button onClick={() => handlePriceSave(order.id, idx)} className="text-emerald-600 hover:text-emerald-700 p-0.5 bg-emerald-50 rounded-md"><Check size={10} strokeWidth={3}/></button>
-                                        </div>
-                                      ) : (
-                                        <span className="text-[11px] font-black text-blue-600 ml-1">
-                                          ₹{((item.unitPrice || 0) * qty).toLocaleString()}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            <div className="h-px bg-slate-100 my-0.5" />
-
-                            {/* Total & Time */}
-                            <div className="flex justify-between items-end mt-0.5 mb-1 bg-gradient-to-r from-blue-50 to-slate-50 p-2.5 rounded-xl border border-blue-100">
-                              <div>
-                                <div className="text-[8px] font-black uppercase text-slate-400 tracking-widest mb-0.5">Total Amount</div>
-                                <div className="text-[18px] font-black text-blue-700 leading-none tracking-tight">
-                                  ₹{(order.totalAmount || 0).toLocaleString()}
-                                </div>
-                              </div>
-                              <div className="text-[9px] font-bold text-slate-500 bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-sm">
-                                {new Date(order.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-                              </div>
-                            </div>
-
-                            {/* Actions */}
-                            <div className="flex items-center justify-between gap-1.5 mt-auto pt-1">
-                              {order.items?.some((_, idx) => `${order.id}_${idx}` in editingPrice) && !isCompleted ? (
-                                <button onClick={() => handleSaveAllPrices(order)} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white py-2 rounded-xl font-bold text-[11px] transition-all shadow-sm flex items-center justify-center gap-1">
-                                  <Check size={12} strokeWidth={3} /> Save
-                                </button>
-                              ) : (
-                                <button disabled={isCompleted} onClick={() => handleEditAllPrices(order)} className={`flex-1 py-2 rounded-xl text-[11px] font-bold transition-all shadow-sm flex items-center justify-center gap-1 ${isCompleted ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
-                                  <Edit2 size={12} /> Fix Price
-                                </button>
-                              )}
-                              <button onClick={() => handleBillOpen(order)} className="flex-1 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 py-2 rounded-xl text-[11px] font-bold transition-colors shadow-sm flex items-center justify-center gap-1">
-                                <FileText size={12} /> Bill
-                              </button>
-                              <button disabled={isCompleted} onClick={() => {
-                                handleComplete(order.id);
-                                setEditingPrice(prev => {
-                                  const newState = { ...prev };
-                                  (order.items || []).forEach((_, idx) => delete newState[`${order.id}_${idx}`]);
-                                  return newState;
-                                });
-                              }} className={`flex-1 py-2 rounded-xl text-[11px] font-black transition-all shadow-sm flex items-center justify-center gap-1 ${isCompleted ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200' : 'bg-[#059669] hover:bg-[#047857] text-white'}`}>
-                                <Check size={14} strokeWidth={3}/> {isCompleted ? 'Completed' : 'Complete'}
-                              </button>
-                            </div>
+                      {/* Header */}
+                      <div className="flex justify-between items-start shrink-0">
+                        <div className="flex flex-col min-w-0 flex-1 pr-2">
+                          <span className="text-[9px] font-black uppercase text-blue-500 tracking-widest mb-0.5 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" /> ACTIVE ORDER
+                          </span>
+                          <span className="text-[17px] font-extrabold text-slate-800 leading-tight truncate">
+                            {order.partyName || 'Customer'}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-500 mt-0.5 flex items-center gap-1">
+                            <Phone size={10} className="text-slate-400 shrink-0" />{(order.contactNumber && order.contactNumber !== '1234567890') ? order.contactNumber : '—'}
+                          </span>
+                        </div>
+                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                          {!isCompleted && (
+                            <button onClick={() => handleDelete(order.id)} className="text-red-400 hover:text-red-600 transition-colors bg-red-50 p-1.5 rounded-lg hover:bg-red-100">
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                          <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 shadow-inner">
+                            <button
+                              onClick={() => handlePaymentType(order.id, 'Cash')}
+                              className={`px-2 py-0.5 text-[9px] font-bold rounded-md transition-all ${payType === 'Cash' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-700'}`}
+                            >Cash</button>
+                            <button
+                              onClick={() => handlePaymentType(order.id, 'Credit')}
+                              className={`px-2 py-0.5 text-[9px] font-bold rounded-md transition-all ${payType === 'Credit' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-700'}`}
+                            >Credit</button>
                           </div>
+                        </div>
+                      </div>
+
+                      <div className="h-px bg-slate-100 my-2 shrink-0" />
+
+                      {/* Items — scrollable fixed area */}
+                      <div className="flex-1 overflow-y-auto custom-scrollbar min-h-0 space-y-1.5 pr-0.5">
+                        <div className="text-[8px] font-black uppercase text-slate-400 tracking-widest mb-1">
+                          Order Items <span className="text-blue-500">({order.items?.length || 0})</span>
+                        </div>
+                        {(order.items || []).map((item, idx) => {
+                          const itemKey = `${order.id}_${idx}`;
+                          const isEditing = itemKey in editingPrice;
+                          const qty = item.quantity || item.qty || 1;
+                          const unit = item.unitPrice || 0;
+                          const isCement = ['cement', 'ready mix concrete', 'blue metal', 'bule metal', 'kadapa stone'].some(k => String(item?.category || '').toLowerCase().includes(k) || String(item?.name || '').toLowerCase().includes(k));
+                          return (
+                            <div key={idx} className="flex items-center justify-between gap-2">
+                              <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                                <span className="text-slate-300 text-[14px] leading-none mt-0.5 shrink-0">•</span>
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-bold text-slate-800 truncate leading-tight">
+                                    {(isCement && item.size) ? item.size : (item.name || item.product_name || 'Product')}
+                                  </div>
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    {(item.brand || item.brand_name) && (
+                                      <span className="text-[8px] font-bold text-blue-500 uppercase tracking-widest">{item.brand || item.brand_name}</span>
+                                    )}
+                                    {item.size && !isCement && (
+                                      <span className="text-[7px] font-black text-orange-600 bg-orange-50 border border-orange-200 px-1 py-0.5 rounded uppercase shrink-0">{item.size}</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="text-[9px] font-bold text-slate-400 whitespace-nowrap">
+                                  ×{qty} {isCement ? 'Bags' : (item.weight ? 'Units' : 'Qty')}
+                                  {item.weight ? ` | ${item.weight}kg` : ''}
+                                </span>
+                                {isEditing && !isCompleted ? (
+                                  <div className="flex items-center gap-0.5 bg-white px-1 py-0.5 rounded-lg border border-blue-300 shadow-sm">
+                                    <span className="text-slate-400 text-[8px]">₹</span>
+                                    <input
+                                      type="number"
+                                      className="w-10 text-[9px] bg-transparent outline-none font-black text-blue-700"
+                                      value={editingPrice[itemKey]}
+                                      onChange={e => handlePriceEdit(order.id, idx, e.target.value)}
+                                      onKeyDown={e => e.key === 'Enter' && handlePriceSave(order.id, idx)}
+                                    />
+                                    <button onClick={() => handlePriceSave(order.id, idx)} className="text-emerald-600 p-0.5 bg-emerald-50 rounded">
+                                      <Check size={9} strokeWidth={3} />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="text-[10px] font-black text-blue-600">
+                                    ₹{(unit * qty).toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="h-px bg-slate-100 my-2 shrink-0" />
+
+                      {/* Total & Time */}
+                      <div className="flex justify-between items-center shrink-0">
+                        <div>
+                          <div className="text-[7px] font-black uppercase text-slate-400 tracking-widest">Total</div>
+                          <div className="text-[16px] font-black text-blue-700 leading-none">
+                            ₹{(order.totalAmount || 0).toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="text-[8px] font-bold text-slate-400 text-right">
+                          {new Date(order.date).toLocaleDateString('en-IN')}<br />
+                          {new Date(order.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                        </div>
+                      </div>
+
+                      {/* Actions */}
+                      <div className="mt-2 flex items-center gap-1.5 shrink-0">
+                        {order.items?.some((_, idx) => `${order.id}_${idx}` in editingPrice) && !isCompleted ? (
+                          <button
+                            onClick={() => handleSaveAllPrices(order)}
+                            className="flex-1 flex items-center justify-center gap-1 py-2 rounded-xl text-[11px] font-bold text-amber-600 bg-amber-50 border border-amber-200 hover:bg-amber-100 active:scale-95 transition-all"
+                          >
+                            <Check size={12} strokeWidth={3} /> Save
+                          </button>
+                        ) : (
+                          <button
+                            disabled={isCompleted}
+                            onClick={() => handleEditAllPrices(order)}
+                            className={`flex-1 flex items-center justify-center gap-1 py-2 rounded-xl text-[11px] font-bold transition-all active:scale-95 ${isCompleted
+                              ? 'bg-slate-50 text-slate-300 border border-slate-200 cursor-not-allowed'
+                              : 'text-blue-600 bg-blue-50 border border-blue-200 hover:bg-blue-100'
+                              }`}
+                          >
+                            <Edit2 size={12} /> Fix Price
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleBillOpen(order)}
+                          className="flex-none flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100 active:scale-95 transition-all"
+                        >
+                          <FileText size={12} /> Bill
+                        </button>
+                        <button
+                          disabled={isCompleted}
+                          onClick={() => {
+                            handleComplete(order.id);
+                            setEditingPrice(prev => {
+                              const newState = { ...prev };
+                              (order.items || []).forEach((_, idx) => delete newState[`${order.id}_${idx}`]);
+                              return newState;
+                            });
+                          }}
+                          className={`flex-1 flex items-center justify-center gap-1 py-2 rounded-xl text-[11px] font-bold transition-all active:scale-95 ${isCompleted
+                            ? 'bg-emerald-50 text-emerald-400 border border-emerald-200 cursor-not-allowed'
+                            : 'text-emerald-600 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100'
+                            }`}
+                        >
+                          <Check size={12} strokeWidth={3} /> {isCompleted ? '✓ Done' : 'Complete'}
+                        </button>
+                      </div>
+                    </div>
                   );
                 };
 
-                if (activeFilter === 'complete') {
-                  return (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5 px-4">
-                      {displayOrders.map((order, index) => renderOrderCard(order, index, 0))}
-                    </div>
-                  );
-                } else {
-                  const minCards = 8;
-                  const repeatCount = Math.ceil(minCards / Math.max(displayOrders.length, 1));
-                  let paddedOrders = [];
-                  for(let i=0; i<repeatCount; i++) paddedOrders.push(...displayOrders);
-
-                  return (
-                    <div className="flex w-max animate-scroll hover:[animation-play-state:paused] px-4 gap-6">
-                      <div className="flex gap-6 pr-6">
-                        {paddedOrders.map((order, index) => renderOrderCard(order, index, 1))}
-                      </div>
-                      <div className="flex gap-6 pr-6">
-                        {paddedOrders.map((order, index) => renderOrderCard(order, index, 2))}
-                      </div>
-                    </div>
-                  );
-                }
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5 px-4 w-full h-max pb-8">
+                    {displayOrders.map((order, index) => renderOrderCard(order, index, 0))}
+                  </div>
+                );
               })()}
             </>
           )}
@@ -682,6 +924,7 @@ Thank you for your support 🙏
         {`
           @media print {
             body * { visibility: hidden; }
+            body { margin: 0; padding: 0; background-color: white; }
             #order-receipt-modal, #order-receipt-modal * { visibility: visible; }
             #order-receipt-modal {
               position: absolute;
@@ -696,7 +939,9 @@ Thank you for your support 🙏
               page-break-after: avoid;
               page-break-before: avoid;
             }
-            @page { margin: 0.5cm; }
+            @page { 
+              margin: 0; 
+            }
           }
         `}
       </style>
@@ -721,11 +966,36 @@ Thank you for your support 🙏
               <div className="px-4 py-3 flex items-center justify-between print:hidden bg-white shrink-0 border-b border-slate-200">
                 <h2 className="text-[16px] font-bold text-slate-800">Receipt</h2>
                 <div className="flex items-center gap-2">
+                  {showWhatsappInput ? (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        placeholder="WhatsApp No."
+                        className="border border-slate-300 rounded px-2 py-1 text-[11px] w-28 outline-none font-bold"
+                        value={billConfig.whatsappNumber}
+                        onChange={e => setBillConfig(prev => ({ ...prev, whatsappNumber: e.target.value }))}
+                        autoFocus
+                      />
+                      <button onClick={handleShareWhatsapp} className="bg-emerald-500 hover:bg-emerald-600 text-white px-2 py-1 rounded text-[11px] font-bold shadow">Send</button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setShowWhatsappInput(true)}
+                      className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-lg px-3 py-1.5 flex items-center justify-center gap-1.5 transition-all shadow-sm text-[12px] active:scale-90"
+                    >
+                      <MessageCircle size={14} /> WhatsApp
+                    </button>
+                  )}
                   <button
-                    onClick={() => window.print()}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg px-4 py-1.5 flex items-center justify-center gap-1.5 transition-all shadow-sm text-[12px]"
+                    onClick={() => handleDirectPrint(showBill)}
+                    disabled={isPrinting}
+                    className={`bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg px-4 py-1.5 flex items-center justify-center gap-1.5 transition-all shadow-sm text-[12px] ${isPrinting ? 'opacity-70 cursor-not-allowed' : 'active:scale-90 active:bg-blue-800'}`}
                   >
-                    <FileText size={14} /> Print
+                    {isPrinting ? (
+                      <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Printing...</>
+                    ) : (
+                      <><FileText size={14} /> Print</>
+                    )}
                   </button>
                   <button
                     onClick={() => setShowBill(null)}
@@ -735,12 +1005,11 @@ Thank you for your support 🙏
                   </button>
                 </div>
               </div>
-
               {/* ── Content ── */}
               <div className="flex-1 overflow-y-auto print:overflow-visible flex justify-center items-start">
 
                 {/* Receipt only — centered */}
-                <div className="bg-white flex flex-col relative overflow-hidden w-full">
+                <div className="bg-white flex flex-col relative overflow-hidden w-full" id="receipt-capture-area">
                   <div className="p-5 pt-6 pb-5">
                     {/* Logo Area */}
                     <div className="text-center mb-4">
@@ -759,10 +1028,6 @@ Thank you for your support 🙏
                         <div className="flex-1 font-black text-gray-900">{showBill.partyName || 'Customer'}</div>
                       </div>
                       <div className="flex items-start">
-                        <div className="w-[80px] text-gray-500 font-bold">Phone:</div>
-                        <div className="flex-1 font-black text-gray-900">{showBill.contactNumber || '—'}</div>
-                      </div>
-                      <div className="flex items-start">
                         <div className="w-[80px] text-gray-500 font-bold">Date & Time:</div>
                         <div className="flex-1 font-black text-gray-900">
                           {new Date().toLocaleString('en-IN', {
@@ -771,13 +1036,10 @@ Thank you for your support 🙏
                         </div>
                       </div>
                       <div className="flex items-start">
-                        <div className="w-[80px] text-gray-500 font-bold capitalize">
-                          {showBill.employeeRole && showBill.employeeRole !== 'Admin' ? showBill.employeeRole : (empRoleFallback !== 'Admin' ? empRoleFallback : 'Employee')}:
-                        </div>
+                        <div className="w-[80px] text-gray-500 font-bold">Ordered By:</div>
                         <div className="flex-1 font-black text-gray-900">
-                          {showBill.employeeName && showBill.employeeName !== 'Admin' 
-                            ? showBill.employeeName 
-                            : empNameFallback}
+                          {showBill.employeeName || showBill.createdBy || 'Unknown'}
+                          {showBill.employeeRole ? ` (${showBill.employeeRole})` : ''}
                         </div>
                       </div>
                       <div className="flex items-start">
@@ -805,13 +1067,28 @@ Thank you for your support 🙏
                           const qty = item.quantity || item.qty || 1;
                           const unit = item.unitPrice ?? (item.totalPrice ? item.totalPrice / qty : 0);
                           return (
-                            <div key={i} className="flex text-blue-500 font-bold text-[11px] items-start">
-                              <div className="flex-1 pr-2 leading-tight">
-                                <div className="text-slate-900">{item.name || item.product_name || 'Product'}</div>
-                                {(item.brand || item.brand_name) && <div className="text-[8px] font-bold text-blue-600 uppercase tracking-wider mt-0.5">{item.brand || item.brand_name}</div>}
+                            <div key={i} className="flex text-[11px] items-start border-b border-slate-100 pb-1.5 mb-1.5 last:border-0 last:mb-0">
+                              <div className="flex-1 pr-2">
+                                {(() => {
+                                  const isCement = ['cement', 'ready mix concrete', 'blue metal', 'bule metal', 'kadapa stone'].some(k => String(item?.category || '').toLowerCase().includes(k) || String(item?.name || '').toLowerCase().includes(k));
+                                  const productName = (isCement && item.size) ? item.size : (item.name || item.product_name || 'Product');
+                                  const brand = item.brand || item.brand_name || '';
+                                  const sizePart = (item.size && !isCement) ? `| ${item.size}` : '';
+                                  const weightPart = item.weight > 0 ? `| ${item.weight} kg` : '';
+                                  return (
+                                    <>
+                                      <div className="font-bold text-slate-900 leading-tight">{productName}</div>
+                                      {(brand || sizePart || weightPart) && (
+                                        <div className="text-[9px] text-slate-500 font-semibold mt-0.5 leading-tight">
+                                          {[brand, sizePart, weightPart].filter(Boolean).join(' ')}
+                                        </div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </div>
-                              <div className="w-12 text-center text-slate-800">{qty}</div>
-                              <div className="w-16 text-right text-slate-800">₹{unit.toLocaleString()}</div>
+                              <div className="w-12 text-center font-bold text-slate-700">{qty}</div>
+                              <div className="w-16 text-right font-bold text-slate-900">₹{unit.toLocaleString()}</div>
                             </div>
                           );
                         })}
@@ -823,9 +1100,41 @@ Thank you for your support 🙏
                       {'~'.repeat(100)}
                     </div>
 
-                    <div className="flex justify-between items-center text-[16px] font-black text-blue-500 mb-6">
+                    <div className="flex justify-between items-center text-[16px] font-black text-blue-500 mb-2">
                       <span>Grand Total</span>
                       <span>₹{(showBill.totalAmount || 0).toLocaleString()}</span>
+                    </div>
+
+                    {/* Paid Amount - shows input when editing, plain text when capturing */}
+                    {isCapturing ? (
+                      <div className="flex justify-between items-center text-[14px] font-bold text-slate-700 mb-2">
+                        <span>Paid Amount</span>
+                        <span>₹{(Number(paidAmount) || 0).toLocaleString()}</span>
+                      </div>
+                    ) : (
+                      <div className="flex justify-between items-center text-[14px] font-bold text-slate-700 mb-2 print:hidden">
+                        <span>Paid Amount</span>
+                        <div className="flex items-center gap-1">
+                          <span>₹</span>
+                          <input
+                            type="number"
+                            className="w-24 border border-slate-300 rounded-md px-2 py-1 outline-none text-right font-bold text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-slate-50"
+                            placeholder="0"
+                            value={paidAmount}
+                            onChange={e => setPaidAmount(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {/* For print view */}
+                    <div className="hidden print:flex justify-between items-center text-[14px] font-bold text-slate-700 mb-2">
+                      <span>Paid Amount</span>
+                      <span>₹{(Number(paidAmount) || 0).toLocaleString()}</span>
+                    </div>
+
+                    <div className="flex justify-between items-center text-[15px] font-black text-red-500 mb-6">
+                      <span>Balance Amount</span>
+                      <span>₹{((showBill.totalAmount || 0) - (Number(paidAmount) || 0)).toLocaleString()}</span>
                     </div>
 
                     <div className="text-center w-full">
@@ -845,6 +1154,8 @@ Thank you for your support 🙏
 };
 
 export default Orders;
+
+
 
 
 

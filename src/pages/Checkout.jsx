@@ -20,13 +20,20 @@ const Checkout = () => {
 
   const handlePlaceOrder = () => {
     if (items.length === 0) return;
-    
+
     // Create order object with zeroed prices for B2B admin quoting
     const orderItems = items.map(item => ({
       ...item,
       unitPrice: 0,
       totalPrice: 0
     }));
+
+    const roleForAPI = localStorage.getItem('userRole') || 'Customer';
+    let nameForAPI = 'User';
+    try {
+      const parsedUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+      nameForAPI = parsedUser.name || 'User';
+    } catch (e) { }
 
     const newOrder = {
       id: 'ORD-' + Math.floor(100000 + Math.random() * 900000),
@@ -36,7 +43,9 @@ const Checkout = () => {
       deliveryAddress: formData.deliveryAddress,
       items: orderItems,
       totalAmount: 0,
-      status: 'Pending'
+      status: 'Pending',
+      employeeRole: roleForAPI,
+      employeeName: nameForAPI
     };
 
     // Save to local storage
@@ -45,7 +54,7 @@ const Checkout = () => {
 
     // Simulate order placement
     setShowSuccess(true);
-    
+
     // After 3 seconds, clear cart and redirect
     setTimeout(() => {
       dispatch(clearCart());
@@ -66,38 +75,38 @@ const Checkout = () => {
 
       <div className="px-5 pt-6 pb-6 max-w-lg mx-auto">
         <h2 className="text-[22px] font-bold text-black mb-5">Party Details</h2>
-        
+
         <div className="space-y-4 mb-8">
           <div className="bg-white border border-gray-200 rounded-[14px] px-4 py-3.5 flex items-center gap-3 shadow-sm">
             <User size={20} className="text-blue-500/80" />
-            <input 
-              type="text" 
-              placeholder="Party Name" 
+            <input
+              type="text"
+              placeholder="Party Name"
               className="flex-1 bg-transparent outline-none text-gray-800 placeholder-gray-500 text-[15px]"
               value={formData.partyName}
-              onChange={(e) => setFormData({...formData, partyName: e.target.value})}
+              onChange={(e) => setFormData({ ...formData, partyName: e.target.value })}
             />
           </div>
 
           <div className="bg-white border border-gray-200 rounded-[14px] px-4 py-3.5 flex items-center gap-3 shadow-sm">
             <Phone size={20} className="text-blue-500/80" />
-            <input 
-              type="tel" 
-              placeholder="Contact Number" 
+            <input
+              type="tel"
+              placeholder="Contact Number"
               className="flex-1 bg-transparent outline-none text-gray-800 placeholder-gray-500 text-[15px]"
               value={formData.contactNumber}
-              onChange={(e) => setFormData({...formData, contactNumber: e.target.value})}
+              onChange={(e) => setFormData({ ...formData, contactNumber: e.target.value })}
             />
           </div>
 
           <div className="bg-white border border-gray-200 rounded-[14px] px-4 py-3.5 flex items-center gap-3 shadow-sm">
             <MapPin size={20} className="text-blue-500/80" />
-            <input 
-              type="text" 
-              placeholder="Delivery Address" 
+            <input
+              type="text"
+              placeholder="Delivery Address"
               className="flex-1 bg-transparent outline-none text-gray-800 placeholder-gray-500 text-[15px]"
               value={formData.deliveryAddress}
-              onChange={(e) => setFormData({...formData, deliveryAddress: e.target.value})}
+              onChange={(e) => setFormData({ ...formData, deliveryAddress: e.target.value })}
             />
           </div>
         </div>
@@ -136,7 +145,7 @@ const Checkout = () => {
 
       {/* Fixed Bottom Button */}
       <div className="fixed bottom-0 left-0 right-0 p-4 bg-gray-50 border-t border-gray-200/50">
-        <button 
+        <button
           onClick={handlePlaceOrder}
           disabled={items.length === 0}
           className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold rounded-2xl h-14 flex items-center justify-center text-[16px] shadow-sm transition-colors uppercase tracking-wide"
@@ -166,7 +175,7 @@ const Checkout = () => {
               <h2 className="text-2xl font-bold text-gray-800 mb-2">Order Placed!</h2>
               <p className="text-gray-500 mb-6">Your quotation request has been successfully submitted. We will contact you shortly.</p>
               <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                <motion.div 
+                <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: '100%' }}
                   transition={{ duration: 3 }}

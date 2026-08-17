@@ -1,6 +1,6 @@
 async function testEndpoint() {
   try {
-    const resPost = await fetch('https://api.codingboss.in/inventory/customer-signup/', {
+    const resPost = await fetch('inventory/customer-signup/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
       body: JSON.stringify({

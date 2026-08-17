@@ -7,6 +7,7 @@ import { PRODUCTS } from '../utils/mockData';
 import ProductCard from '../components/common/ProductCard';
 import PartySelectionModal from '../components/common/PartySelectionModal';
 import { addToPartyCart } from '../utils/cartUtils';
+import toast from 'react-hot-toast';
 import logo from '../assets/logo.jpeg';
 
 const ProductDetail = () => {
@@ -16,57 +17,81 @@ const ProductDetail = () => {
   const [product, setProduct] = useState(null);
   const [localProducts, setLocalProducts] = useState(() => {
     const savedProducts = localStorage.getItem('manoj_products');
-    return savedProducts ? JSON.parse(savedProducts) : PRODUCTS;
+    if (savedProducts) {
+      try { return JSON.parse(savedProducts); } catch(e) {}
+    }
+    return [];
   });
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState('');
+  const [weight, setWeight] = useState('');
   const [activeImage, setActiveImage] = useState(0);
   const [showSizeModal, setShowSizeModal] = useState(false);
   const [selectedSize, setSelectedSize] = useState('');
-  const [showPartyModal, setShowPartyModal] = useState(false);
-  const [isAdding, setIsAdding] = useState(false);
+  const [activeTmtSize, setActiveTmtSize] = useState('6');
+  const [tmtInputQty, setTmtInputQty] = useState('');
+  const [tmtInputWeight, setTmtInputWeight] = useState('');
+  const [pendingTmtItems, setPendingTmtItems] = useState({});
+  const [selectedCommaVariant, setSelectedCommaVariant] = useState('');
 
-  const isCement = product?.category?.toLowerCase().includes('cement');
+  const [showPartyModal, setShowPartyModal] = useState(false);
+  const [showCashPartyModal, setShowCashPartyModal] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
+  const [parties, setParties] = useState(() => {
+    const saved = localStorage.getItem('manoj_parties');
+    let parsedParties = saved ? JSON.parse(saved) : [];
+    if (!parsedParties.find(p => p.id === 'cash-sales')) {
+      parsedParties = [{ id: 'cash-sales', name: 'Cash Sales', phone: '-' }, ...parsedParties];
+      localStorage.setItem('manoj_parties', JSON.stringify(parsedParties));
+    }
+    return parsedParties;
+  });
+  const [selectedParty, setSelectedParty] = useState('');
+  const [selectedCashParty, setSelectedCashParty] = useState('');
+
+  const isCement = ['cement', 'ready mix concrete', 'blue metal', 'bule metal', 'kadapa stone'].some(k => String(product?.category || '').toLowerCase().includes(k) || String(product?.name || '').toLowerCase().includes(k));
   const unit = isCement ? 'Bag' : 'Unit';
 
   useEffect(() => {
     window.scrollTo(0, 0);
     
     const loadProduct = async () => {
-      const savedProducts = localStorage.getItem('manoj_products');
-      let localProds = savedProducts ? JSON.parse(savedProducts) : PRODUCTS;
-      let found = localProds.find(p => p.id === productId) || PRODUCTS.find(p => p.id === productId);
-      
-      if (!found) {
-        // Fallback to fetch from API
-        try {
-          const apiProducts = await import('../utils/api').then(m => m.fetchProducts());
-          if (apiProducts) {
-            const mappedProducts = apiProducts.map(p => ({
-              id: p.id.toString(),
-              name: p.product_name,
-              brand: p.brand_name || 'Generic',
-              price: p.price,
-              category: p.category_name || p.category,
-              stock: p.stock_quantity || p.stock || 0,
-              image: p.product_image || p.image || '',
-              description: p.description || ''
-            }));
-            found = mappedProducts.find(p => p.id === productId);
-            if (found || mappedProducts.length > 0) {
-              const existingIds = new Set(localProds.map(p => p.id.toString()));
-              const newFromApi = mappedProducts.filter(p => !existingIds.has(p.id));
-              localProds = [...localProds, ...newFromApi];
-              localStorage.setItem('manoj_products', JSON.stringify(localProds));
-              setLocalProducts(localProds);
-            }
-          }
-        } catch (e) {
-          console.error("Error fetching products:", e);
+      try {
+        const apiProducts = await import('../utils/api').then(m => m.fetchProducts());
+        if (apiProducts) {
+          const mappedProducts = apiProducts.map(p => ({
+            id: p.id.toString(),
+            name: p.product_name,
+            brand: p.brand_name || 'Generic',
+            price: p.price,
+            category: p.category_name || p.category,
+            stock: p.stock_quantity || p.stock || 0,
+            image: p.product_image || p.image || '',
+            description: p.description || ''
+          }));
+          localStorage.setItem('manoj_products', JSON.stringify(mappedProducts));
+          setLocalProducts(mappedProducts);
+          
+          const found = mappedProducts.find(p => p.id === productId);
+          setProduct(found || { name: 'Product Not Found', price: 0, stock: 0, category: '', image: '', brand: 'N/A' });
+          if (found) setActiveImage(0);
+          return;
         }
+      } catch (e) {
+        console.error("Error fetching products:", e);
       }
       
+      // Fallback to local storage if API fails
+      const savedProducts = localStorage.getItem('manoj_products');
+      let localProds = [];
+      if (savedProducts) {
+        try { localProds = JSON.parse(savedProducts); } catch(e) {}
+      }
+      let found = localProds.find(p => p.id === productId);
       setProduct(found || { name: 'Product Not Found', price: 0, stock: 0, category: '', image: '', brand: 'N/A' });
-      if (found) setActiveImage(0);
+      if (found) {
+        setActiveImage(0);
+        setSelectedCommaVariant(found.name && found.name.includes(',') ? found.name.split(',')[0].trim() : found.name);
+      }
     };
 
     loadProduct();
@@ -84,22 +109,52 @@ const ProductDetail = () => {
   };
 
   const handleAddClick = () => {
-    if (product.category?.toLowerCase().includes('tmt') && !selectedSize) {
-      alert('Please select a size first.');
+    if (product.category?.toLowerCase().includes('tmt') && Object.keys(pendingTmtItems).length === 0) {
+      toast.error('Please select a size first.');
       setShowSizeModal(true);
       return;
     }
     setShowPartyModal(true);
   };
 
-  const handlePartySelect = async (party) => {
+  const handlePartySelect = async (party, isCashCustomer = false, isNew = false) => {
+    if (isCashCustomer) {
+      setShowCashPartyModal(false);
+    } else {
+      setShowPartyModal(false);
+    }
+    
+    const saved = localStorage.getItem('manoj_parties');
+    if (saved) {
+      setParties(JSON.parse(saved));
+      if (isCashCustomer) {
+        setSelectedCashParty(party.id);
+      } else {
+        setSelectedParty(party.id);
+      }
+    }
+
+    if (isNew) {
+      toast.success('Party created successfully!');
+      return;
+    }
+
     setIsAdding(true);
-    await addToPartyCart(party, product, quantity, selectedSize);
+    const productToAdd = { ...product, name: selectedCommaVariant || product.name };
+
+    if (product.category?.toLowerCase().includes('tmt')) {
+      for (const size of Object.keys(pendingTmtItems)) {
+        const item = pendingTmtItems[size];
+        await addToPartyCart(party, productToAdd, item.qty, size, item.weight);
+      }
+      setPendingTmtItems({});
+    } else {
+      await addToPartyCart(party, productToAdd, quantity, null, weight);
+    }
     setIsAdding(false);
-    setShowPartyModal(false);
-    setQuantity(1);
-    setSelectedSize('');
-    alert('Added to ' + party.name + '\'s cart successfully!');
+    setQuantity('');
+    
+    toast.success('Added to ' + party.name + '\'s cart successfully!');
   };
 
   if (!product) return <div className="min-h-screen bg-background flex items-center justify-center">Loading...</div>;
@@ -151,17 +206,65 @@ const ProductDetail = () => {
           {/* Details */}
           <div className="flex flex-col">
             <div className="mb-8">
-              <div className="flex items-center gap-4 mb-4">
-                <span className="px-3 py-1 bg-industrial-accent/10 border border-industrial-accent/20 text-industrial-accent text-xs font-bold rounded-full uppercase tracking-widest">
-                  {product.brand}
-                </span>
-                <div className="flex items-center gap-1 text-industrial-accent">
-                  {[...Array(5)].map((_, i) => <Star key={i} size={14} fill="currentColor" />)}
-                  <span className="text-gray-500 text-xs ml-2">(4.8 / 120 reviews)</span>
+              <div className="flex flex-col gap-4 mb-4">
+                <div className="flex items-center gap-4">
+                  <span className="px-3 py-1 bg-industrial-accent/10 border border-industrial-accent/20 text-industrial-accent text-xs font-bold rounded-full uppercase tracking-widest">
+                    {product.name && product.name.includes(',') ? selectedCommaVariant : product.name}
+                  </span>
+                  <div className="flex items-center gap-1 text-industrial-accent">
+                    {[...Array(5)].map((_, i) => <Star key={i} size={14} fill="currentColor" />)}
+                    <span className="text-gray-500 text-xs ml-2">(4.8 / 120 reviews)</span>
+                  </div>
                 </div>
+
+                {/* Brand Variants Dropdown */}
+                {localProducts.filter(p => p.brand && p.brand === product.brand).length > 1 && (
+                  <div className="w-full max-w-sm mt-1">
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">
+                      Select Variant / Product
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={product.id}
+                        onChange={(e) => navigate(`/product/${e.target.value}`)}
+                        className="w-full bg-gray-50 border border-gray-200 text-industrial-gray font-bold rounded-xl px-4 py-3 appearance-none focus:outline-none focus:border-industrial-accent focus:ring-2 focus:ring-industrial-accent/20 transition-all cursor-pointer"
+                      >
+                        {localProducts
+                          .filter(p => p.brand === product.brand)
+                          .map(p => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                      <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={18} />
+                    </div>
+                  </div>
+                )}
+
+                {/* Comma-Separated Product Name Dropdown */}
+                {product.name && product.name.includes(',') && (
+                  <div className="w-full max-w-sm mt-1">
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">
+                      Choose the product name
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={selectedCommaVariant}
+                        onChange={(e) => setSelectedCommaVariant(e.target.value)}
+                        className="w-full bg-gray-50 border border-gray-200 text-industrial-gray font-bold rounded-xl px-4 py-3 appearance-none focus:outline-none focus:border-industrial-accent focus:ring-2 focus:ring-industrial-accent/20 transition-all cursor-pointer"
+                      >
+                        {product.name.split(',').map((v, idx) => (
+                          <option key={idx} value={v.trim()}>{v.trim()}</option>
+                        ))}
+                      </select>
+                      <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={18} />
+                    </div>
+                  </div>
+                )}
               </div>
               <h1 className="text-4xl md:text-5xl font-display font-extrabold text-industrial-gray mb-4 leading-tight">
-                {product.name}
+                {product.brand}
               </h1>
               <div className="flex items-baseline gap-4 mb-6">
                 <span className="text-4xl font-display font-black text-industrial-accent">₹{product.price}</span>
@@ -186,46 +289,179 @@ const ProductDetail = () => {
             </div>
 
             {product.category?.toLowerCase().includes('tmt') && (
-              <div className="mb-6">
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest block mb-2">Select Size</label>
-                <select
-                  value={selectedSize}
-                  onChange={(e) => setSelectedSize(e.target.value)}
-                  className="w-full sm:w-2/3 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-gray-800 font-bold focus:outline-none focus:border-industrial-accent"
-                >
-                  <option value="" disabled>Choose Size...</option>
-                  {['6', '8', '10', '12', '16', '20', '25', '30'].map(sz => (
-                    <option key={sz} value={sz}>{sz}MM</option>
+              <div className="mb-6 bg-gray-50 border border-gray-100 p-4 rounded-xl">
+                <div className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">Add TMT Sizes</div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <select
+                    value={activeTmtSize}
+                    onChange={(e) => setActiveTmtSize(e.target.value)}
+                    className="flex-1 bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm font-bold outline-none focus:border-industrial-accent"
+                  >
+                    {['6', '8', '10', '12', '16', '20', '25', '30'].map(sz => (
+                      <option key={sz} value={sz}>{sz}MM</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number" min="1" placeholder="Qty"
+                    value={tmtInputQty} onChange={e => setTmtInputQty(e.target.value)}
+                    className="w-24 bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm font-bold outline-none focus:border-industrial-accent text-center"
+                  />
+                  <input
+                    type="number" min="0" placeholder="Weight (kg)"
+                    value={tmtInputWeight} onChange={e => setTmtInputWeight(e.target.value)}
+                    className="w-32 bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm font-bold outline-none focus:border-industrial-accent text-center"
+                  />
+                  <button
+                    onClick={() => {
+                      const qtyVal = parseInt(tmtInputQty) || 0;
+                      const weightVal = parseFloat(tmtInputWeight) || 0;
+                      if (qtyVal > 0) {
+                        setPendingTmtItems(prev => {
+                          const existingQty = prev[activeTmtSize]?.qty || 0;
+                          const existingWeight = prev[activeTmtSize]?.weight || 0;
+                          return {
+                            ...prev,
+                            [activeTmtSize]: { qty: existingQty + qtyVal, weight: existingWeight + weightVal }
+                          };
+                        });
+                        setTmtInputQty('');
+                        setTmtInputWeight('');
+                      }
+                    }}
+                    className="bg-industrial-accent text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-industrial-accentDark transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Plus size={16} /> Add
+                  </button>
+                </div>
+                
+                {Object.keys(pendingTmtItems).length > 0 && (
+                  <div className="mt-4 pt-4 border-t border-gray-200 flex flex-wrap gap-2">
+                    {Object.keys(pendingTmtItems).map(sz => (
+                      <div key={sz} className="bg-industrial-accent/10 text-industrial-accent px-3 py-1.5 rounded-lg text-sm font-bold flex items-center gap-2 border border-industrial-accent/20">
+                        {sz}mm : {pendingTmtItems[sz].qty} units {pendingTmtItems[sz].weight ? `, ${pendingTmtItems[sz].weight}kg` : ''}
+                        <button 
+                          onClick={() => {
+                            setPendingTmtItems(prev => {
+                              const n = {...prev};
+                              delete n[sz];
+                              return n;
+                            });
+                          }}
+                          className="text-red-500 hover:text-red-700 ml-1"
+                        >
+                          <Minus size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Main Party Selection */}
+            <div className="mb-6">
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-widest block mb-2">Select Sale Type / Party</label>
+              <select
+                value={selectedParty}
+                onChange={(e) => {
+                  if (e.target.value === 'NEW') {
+                     setShowPartyModal(true);
+                  } else {
+                     setSelectedParty(e.target.value);
+                  }
+                }}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-gray-800 font-bold focus:outline-none focus:border-industrial-accent"
+              >
+                <option value="">Choose Party...</option>
+                <optgroup label="Sale Type">
+                  <option value="cash-sales">Cash Sales</option>
+                </optgroup>
+                <optgroup label="Existing Regular Parties">
+                  {parties.filter(p => p.id !== 'cash-sales' && !(p.isWalkIn || p.isCash)).map(p => (
+                    <option key={p.id} value={p.id}>{p.name} - {p.phone}</option>
                   ))}
+                </optgroup>
+                <optgroup label="Actions">
+                  <option value="NEW" className="font-bold text-industrial-accent">+ Create New Regular Party</option>
+                </optgroup>
+              </select>
+            </div>
+
+            {/* Cash Sales Sub-Selection */}
+            {selectedParty === 'cash-sales' && (
+              <div className="mb-6 bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                <label className="text-xs font-bold text-blue-600 uppercase tracking-widest block mb-2">Select Cash Customer</label>
+                <select
+                  value={selectedCashParty}
+                  onChange={(e) => {
+                    if (e.target.value === 'NEW_CASH') {
+                       setShowCashPartyModal(true);
+                    } else {
+                       setSelectedCashParty(e.target.value);
+                    }
+                  }}
+                  className="w-full bg-white border border-blue-200 rounded-xl px-4 py-3 text-gray-800 font-bold focus:outline-none focus:border-blue-500"
+                >
+                  <option value="">Choose Cash Customer...</option>
+                  {parties.filter(p => (p.isWalkIn || p.isCash)).map(p => (
+                    <option key={p.id} value={p.id}>{p.name} - {p.phone}</option>
+                  ))}
+                  <option value="NEW_CASH" className="font-bold text-blue-600">+ Create New Cash Customer</option>
                 </select>
               </div>
             )}
 
+            {/* Product Selection Override */}
+            <div className="mb-6">
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-widest block mb-2">Choose Product Name</label>
+              <select
+                value={product.id}
+                onChange={(e) => navigate(`/product/${e.target.value}`)}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-gray-800 font-bold focus:outline-none focus:border-industrial-accent"
+              >
+                {localProducts.map(p => (
+                  <option key={p.id} value={p.id}>{p.name} {p.brand && p.brand !== 'Generic' ? `(${p.brand})` : ''}</option>
+                ))}
+              </select>
+            </div>
+
             {/* Actions */}
             <div className="space-y-6 mt-auto">
               <div className="flex flex-col sm:flex-row flex-wrap items-center gap-4 sm:gap-6">
-                <div className="flex items-center bg-gray-50 border border-gray-100 rounded-xl overflow-hidden h-14 w-full sm:w-auto shrink-0">
-                  <button 
-                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                    className="flex-1 sm:w-12 h-full flex items-center justify-center text-gray-400 hover:text-industrial-accent hover:bg-industrial-accent/5 transition-colors"
-                  >
-                    <Minus size={18} />
-                  </button>
-                  <span className="w-16 sm:w-12 text-center text-industrial-gray font-bold">{quantity}</span>
-                  <button 
-                    onClick={() => setQuantity(quantity + 1)}
-                    className="flex-1 sm:w-12 h-full flex items-center justify-center text-gray-400 hover:text-industrial-accent hover:bg-industrial-accent/5 transition-colors"
-                  >
-                    <Plus size={18} />
-                  </button>
-                </div>
+                {!product.category?.toLowerCase().includes('tmt') && (
+                  <div className="flex items-center bg-gray-50 border border-gray-100 rounded-xl overflow-hidden h-14 w-full sm:w-auto shrink-0 px-4">
+                    <input 
+                      type="number"
+                      min="1"
+                      value={quantity}
+                      onChange={(e) => setQuantity(e.target.value)}
+                      placeholder="Qty"
+                      className="w-16 sm:w-16 h-full text-center text-industrial-gray font-bold bg-transparent outline-none appearance-none"
+                    />
+                  </div>
+                )}
                 <button 
                   onClick={() => {
-                    if (product.category?.toLowerCase().includes('tmt') && !selectedSize) {
-                      alert('Please select a size from the dropdown first.');
+                    if (!selectedParty) {
+                      toast.error('Please select a party or sale type first.');
                       return;
                     }
-                    setShowPartyModal(true);
+                    if (selectedParty === 'cash-sales' && !selectedCashParty) {
+                      toast.error('Please select a cash customer.');
+                      return;
+                    }
+                    if (product.category?.toLowerCase().includes('tmt') && Object.keys(pendingTmtItems).length === 0) {
+                      toast.error('Please add at least one TMT size.');
+                      return;
+                    }
+                    
+                    if (selectedParty === 'cash-sales') {
+                      const cashParty = parties.find(p => p.id === selectedCashParty);
+                      if (cashParty) handlePartySelect(cashParty, true);
+                    } else {
+                      const party = parties.find(p => p.id === selectedParty);
+                      if (party) handlePartySelect(party, false);
+                    }
                   }}
                   disabled={isAdding}
                   className="w-full sm:flex-1 min-w-[200px] h-14 bg-industrial-accent text-white font-extrabold rounded-xl flex items-center justify-center gap-3 hover:bg-industrial-accentDark transition-all active:scale-95 shadow-lg shadow-industrial-accent/20 disabled:opacity-70 disabled:cursor-not-allowed"
@@ -313,7 +549,15 @@ const ProductDetail = () => {
       <PartySelectionModal
         isOpen={showPartyModal}
         onClose={() => setShowPartyModal(false)}
-        onSelectParty={handlePartySelect}
+        onSelectParty={(party, isNew) => handlePartySelect(party, false, isNew)}
+        isWalkInMode={false}
+      />
+
+      <PartySelectionModal
+        isOpen={showCashPartyModal}
+        onClose={() => setShowCashPartyModal(false)}
+        onSelectParty={(party, isNew) => handlePartySelect(party, true, isNew)}
+        isWalkInMode={true}
       />
     </div>
   );
